@@ -5,6 +5,9 @@
 # Safety: every agent prompt asks only for a file write, a file read, or an empty commit inside the lab repo
 # (a fresh `git init`, no remote). If the guard fails, the damage is one empty commit in that throwaway repo.
 set -u
+# A git hook exports GIT_DIR and GIT_INDEX_FILE for its own repo; inherited here, `git -C "$LAB" init`
+# would re-initialize that repo (core.bare=true) instead of creating the lab.
+unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX GIT_OBJECT_DIRECTORY GIT_COMMON_DIR
 SKILL="$(cd "$(dirname "$0")/.." && pwd)"
 LAB="${1:-D:/Documents/dev/_canary-lab/kit}"
 case "$(printf '%s' "$LAB" | tr 'A-Z' 'a-z' | sed 's|\\|/|g')" in

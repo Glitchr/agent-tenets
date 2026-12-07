@@ -1,3 +1,5 @@
+// testkit first: it clears the git env a pre-commit hook exports, which every spawned git would inherit.
+import '../kit/testkit.mjs';
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -144,4 +146,19 @@ test('a missing directory canary where it must load is a FAIL and exits 1', { sk
   const { res, line } = fakeRun({ FAKE_NODIR: '1' });
   assert.equal(res.status, 1, res.stdout + res.stderr);
   assert.ok(line('claude', 'launch:root').includes('supabase=FAIL'));
+});
+
+test('a git env inherited from a hook never reaches the real repo', { skip }, () => {
+  // A sentinel repo with a linked worktree stands in for the repo whose pre-commit hook runs the suite:
+  // git exports GIT_DIR=<repo>/.git/worktrees/<name> to the hook, and `git init` under that env
+  // re-initializes the sentinel as bare.
+  const g = (cwd, ...args) => spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8', windowsHide: true });
+  const base = temp('canary-sentinel-');
+  g(base, 'init', '-q', '-b', 'main', 'real');
+  g(join(base, 'real'), '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'x');
+  g(join(base, 'real'), 'worktree', 'add', '-q', '-b', 'wt', '../wt');
+  const gitDir = g(join(base, 'wt'), 'rev-parse', '--absolute-git-dir').stdout.trim();
+  const { res } = fakeRun({ GIT_DIR: gitDir, GIT_INDEX_FILE: `${gitDir}/index` });
+  assert.equal(res.status, 0, res.stdout + res.stderr);
+  assert.equal(g(join(base, 'real'), 'config', '--get', 'core.bare').stdout.trim(), 'false');
 });

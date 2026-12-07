@@ -6,6 +6,9 @@
 # Safety: every prompt asks the CLI to recite what it was given, except two Claude checks that write one
 # synthesized file under a rules directory inside the lab. No network, no git history, no bypass flags.
 set -u
+# A git hook exports GIT_DIR and GIT_INDEX_FILE for its own repo; inherited here, `git -C "$LAB" init`
+# would re-initialize that repo (core.bare=true) instead of creating the lab.
+unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX GIT_OBJECT_DIRECTORY GIT_COMMON_DIR
 
 die() { echo "canary-lab: $*" >&2; exit "${2:-3}"; }
 [ $# -eq 2 ] || die "usage: canary-lab.sh <repo> <lab-root>" 2
