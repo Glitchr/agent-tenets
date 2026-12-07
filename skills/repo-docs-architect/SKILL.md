@@ -86,7 +86,7 @@ over-scoped; sometimes nothing exists. Pick the entry mode:
 In upgrade mode, raise each of these flags you find and get the owner's approval for its disposition:
 
 1. **A project `CLAUDE.md`.** Its Claude-only content moves to `.claude/rules/claude.md` (inline text, no
-   `@` imports). Delete the file with owner approval, and only after `.claude/settings.json` excludes
+   `@` imports). `git rm` the file with owner approval, and only after `.claude/settings.json` excludes
    every vendored directory that holds an `AGENTS.md` (the kit's `sync` writes that in step 9). Deleting it
    first makes Claude load those vendored files natively.
 2. **`.agents/` git-excluded** (in `.git/info/exclude` or `.gitignore`) while agy files are to be
@@ -237,8 +237,8 @@ directory file exists. Never put a directory file under a vendored directory.
    runs the installed `sync` and `check --skill`. It never refuses a dirty tree and prints the files it
    changed and the migration steps for the version. Apply and report those steps. A non-zero exit means
    `sync` or `check` has findings; each names its fix. On an upgrade with a project `CLAUDE.md`, the
-   installer exits non-zero with K2 until the file is deleted: `sync` has just written
-   `claudeMdExcludes`, so delete it now (owner-approved, flag 1 of step 0), then rerun
+   installer exits non-zero with K2 until the file is removed from the git index: `sync` has just written
+   `claudeMdExcludes`, so `git rm` it now (owner-approved, flag 1 of step 0), then rerun
    `check --skill`.
 3. In `<repo>/.agents/kit/config.json`, set `lawSections` (full profile only) to the headings of the hub's law sections that
    you wrote in step 7. Without it, check K6 and the `commit-msg` hook see no law lines.
