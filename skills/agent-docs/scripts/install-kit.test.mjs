@@ -44,13 +44,15 @@ test('release-kit refuses a changed kit under a released version and leaves the 
   assert.equal(read(skill, 'kit/manifests/2.0.0'), before);
 });
 
-test('release-kit is a no-op on an identical rerun and writes manifests/2.0.1 after a bump', () => {
+test('release-kit is a no-op on an identical rerun and writes the next patch manifest after a bump', () => {
   const { root, skill } = skillRepo();
   assert.equal(node(RELEASE, ['--root', skill], root).status, 0);
   touchKit(skill);
-  writeFileSync(join(skill, 'kit', 'VERSION'), '2.0.1\n');
+  const [major, minor, patch] = readFileSync(join(skill, 'kit', 'VERSION'), 'utf8').trim().split('.').map(Number);
+  const next = `${major}.${minor}.${patch + 1}`;
+  writeFileSync(join(skill, 'kit', 'VERSION'), `${next}\n`);
   assert.equal(node(RELEASE, ['--root', skill], root).status, 0);
-  assert.ok(existsSync(join(skill, 'kit/manifests/2.0.1')));
+  assert.ok(existsSync(join(skill, 'kit', 'manifests', next)));
 });
 
 test('release-kit sees a tag that exists only on origin (clone made with --no-tags)', () => {

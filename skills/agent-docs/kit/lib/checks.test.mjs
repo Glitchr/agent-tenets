@@ -1,7 +1,7 @@
 import '../testkit.mjs';
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, mkdirSync, appendFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, mkdirSync, appendFileSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -15,6 +15,8 @@ import { runChecks } from './checks.mjs';
 
 after(cleanup);
 const KIT = join(dirname(fileURLToPath(import.meta.url)), '..');
+// The release under test is whatever kit/VERSION says, so a version bump never breaks these tests.
+const V = readFileSync(join(KIT, 'VERSION'), 'utf8').trim();
 const cfgFor = (o = {}) => parseConfig(JSON.stringify({ lawSections: ['Laws'], ...o }));
 const HUB = '# Hub\n\n## Domains index\n\n| Area | Doc |\n| --- | --- |\n| A | [a](docs/architecture/a.md) |\n\n## Laws\n\n- Do the thing, see [a](docs/architecture/a.md).\n';
 const SPOKE = '---\ncovers: [src/]\n---\n# A\n\nSee `src/a.ts`.\n';
@@ -154,7 +156,7 @@ test('K9 with a skill dir compares with manifests/<VERSION>, which a branch cann
   const root = synced();
   const sd = skillDir();
   assert.match(run(root, cfgFor(), { profile: 'full', skillKitDir: sd }).find((x) => x.id === 'K9').message, /unknown kit release/);
-  writeFileSync(join(sd, 'manifests', '2.0.0'), manifestText(KIT));
+  writeFileSync(join(sd, 'manifests', V), manifestText(KIT));
   assert.deepEqual(run(root, cfgFor(), { profile: 'full', skillKitDir: sd }).filter((x) => x.id === 'K9'), []);
   // A deliberate edit that also updates the in-repo MANIFEST still differs from the release.
   appendFileSync(join(root, '.agents/kit/lib/text.mjs'), '// edited\n');
@@ -164,7 +166,7 @@ test('K9 with a skill dir compares with manifests/<VERSION>, which a branch cann
   assert.deepEqual(run(root).filter((x) => x.id === 'K9'), []);
   const f = run(root, cfgFor(), { profile: 'full', skillKitDir: sd }).filter((x) => x.id === 'K9');
   assert.equal(f.length, 1);
-  assert.match(f[0].message, /release 2\.0\.0/);
+  assert.ok(f[0].message.includes(`release ${V}`), f[0].message);
 });
 
 test('K10 flags a vendored skill', () => {
@@ -177,7 +179,7 @@ test('K10 flags a vendored skill', () => {
 test('S1 flags an ignored kit path, only with a skill dir', () => {
   const root = synced({ '.gitignore': '.agents/\n' });
   const sd = skillDir();
-  writeFileSync(join(sd, 'manifests', '2.0.0'), manifestText(KIT));
+  writeFileSync(join(sd, 'manifests', V), manifestText(KIT));
   assert.ok(!ids(run(root)).includes('S1'));
   const f = run(root, cfgFor(), { profile: 'full', skillKitDir: sd }).filter((x) => x.id === 'S1');
   assert.ok(f.length >= 1 && f.every((x) => x.message.includes('.agents/')));
@@ -188,7 +190,7 @@ test('S1 flags an ignored kit path, only with a skill dir', () => {
 test('K9 rejects a VERSION that is not a release number, before building any path', () => {
   const root = synced();
   const sd = skillDir();
-  writeFileSync(join(sd, 'manifests', '2.0.0'), manifestText(KIT));
+  writeFileSync(join(sd, 'manifests', V), manifestText(KIT));
   put(root, '.agents/kit/VERSION', '../../x\n');
   const f = run(root, cfgFor(), { profile: 'full', skillKitDir: sd }).filter((x) => x.id === 'K9');
   assert.equal(f.length, 1);
@@ -196,17 +198,17 @@ test('K9 rejects a VERSION that is not a release number, before building any pat
   assert.match(f[0].fix, /\.agents\/kit\/VERSION/);
 });
 
-test('K9 passes for VERSION 2.0.0 with a valid manifest', () => {
+test('K9 passes for the current VERSION with a valid manifest', () => {
   const root = synced();
   const sd = skillDir();
-  writeFileSync(join(sd, 'manifests', '2.0.0'), manifestText(KIT));
+  writeFileSync(join(sd, 'manifests', V), manifestText(KIT));
   assert.deepEqual(run(root, cfgFor(), { profile: 'full', skillKitDir: sd }).filter((x) => x.id === 'K9'), []);
 });
 
 test('K9 errors on an empty or garbage manifest', () => {
   const root = synced();
   const sd = skillDir();
-  writeFileSync(join(sd, 'manifests', '2.0.0'), 'garbage\n');
+  writeFileSync(join(sd, 'manifests', V), 'garbage\n');
   assert.equal(run(root, cfgFor(), { profile: 'full', skillKitDir: sd }).filter((x) => x.id === 'K9').length, 1);
   put(root, '.agents/kit/MANIFEST', '');
   const f = run(root).filter((x) => x.id === 'K9');

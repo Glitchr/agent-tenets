@@ -71,6 +71,19 @@ test('unstagedPaths returns only paths with working-tree edits', () => {
   assert.deepEqual(unstagedPaths(root, ['a b.md', 'c.md']), []);
 });
 
+// sync and check pass every path in the tree. On a ~2,000-file repo a pathspec list
+// on the command line hit Windows' 32K limit (spawnSync ENAMETOOLONG); 100,000 names (~3.4 MB) also
+// exceed Linux's ~2 MB, so the test fails on both until no path reaches the command line.
+test('indexModes and unstagedPaths take any number of paths', () => {
+  const root = makeRepo({ 'a.md': 'a', 'b.md': 'b' });
+  writeFileSync(join(root, 'a.md'), 'changed');
+  const many = Array.from({ length: 100000 }, (_, i) => `dir/a-long-enough-file-name-${i}.md`);
+  const modes = indexModes(root, ['a.md', ...many]);
+  assert.equal(modes.get('a.md'), '100644');
+  assert.equal(modes.size, 1);
+  assert.deepEqual(unstagedPaths(root, ['a.md', 'b.md', ...many]), ['a.md']);
+});
+
 test('indexModes lists tracked modes and omits untracked paths', () => {
   const root = makeRepo({ 'h': '#!/bin/sh\n', 'sp ace/é.md': 'x' });
   writeFileSync(join(root, 'new.txt'), 'n');

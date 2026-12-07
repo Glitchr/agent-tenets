@@ -43,9 +43,14 @@ export function showFile(root, rev, path) {
   try { return git(root, ['show', spec]); } catch { return null; }
 }
 
+// Neither unstagedPaths nor indexModes puts `paths` on the command line: sync and check pass every path
+// in the tree, which exceeds the OS argument limit on a real repo (32K chars on Windows). Git lists
+// everything once and the filter runs here.
+
 export function unstagedPaths(root, paths) {
   if (paths.length === 0) return [];
-  return nul(git(root, [LITERAL, 'diff', '--name-only', '-z', '--', ...paths]));
+  const want = new Set(paths);
+  return nul(git(root, ['diff', '--name-only', '--no-renames', '-z'])).filter((p) => want.has(p));
 }
 
 /** `<upstream>..HEAD`, or null when the branch has no upstream. */
@@ -66,9 +71,10 @@ export function rangeFiles(root, range) {
 export function indexModes(root, paths) {
   const modes = new Map();
   if (paths.length === 0) return modes;
-  for (const entry of nul(git(root, [LITERAL, 'ls-files', '-s', '-z', '--', ...paths]))) {
-    const tab = entry.indexOf('\t');
-    modes.set(entry.slice(tab + 1), entry.slice(0, entry.indexOf(' ')));
+  const want = new Set(paths);
+  for (const entry of nul(git(root, ['ls-files', '-s', '-z']))) {
+    const path = entry.slice(entry.indexOf('\t') + 1);
+    if (want.has(path)) modes.set(path, entry.slice(0, entry.indexOf(' ')));
   }
   return modes;
 }
