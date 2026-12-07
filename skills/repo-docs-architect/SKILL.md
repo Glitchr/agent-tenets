@@ -52,7 +52,7 @@ needs a `Rules-Changed:` trailer) and the `pre-push` hook (a spoke whose `covers
 it gets reported). The profile is an edit to `config.json` later, so choosing wrong is cheap.
 
 Steps 2 to 6 and 8 apply to the standard tier only. The small tier goes 0, 1, 7, 9, 10 (if the habit
-exists), 11, 13, 14.
+exists), 11, 13, 14. It skips step 12.
 
 ## Running the kit
 
@@ -61,6 +61,9 @@ working directory at the target repo's root. Never run `kit/agent-docs.mjs` from
 directory: it acts on whatever repo contains the working directory, and it has once synced the wrong
 repo. The one script you run from the skill is the installer, `scripts/install-kit.mjs`, which takes the
 repo as an argument and then runs the installed copy itself.
+
+In this skill, `<skill>` is the absolute path of this skill's directory (the one holding this
+`SKILL.md`). Every command that uses `<skill>` runs with the working directory at the repo root.
 
 Commands: `sync` (write the generated files), `check [--staged] [--fix] [--hook] [--skill <skill>/kit]`,
 `commit-msg <msgfile>`, `stale [--strict]`, `version-notice`. Git hooks call them; you call `sync` and
@@ -173,7 +176,7 @@ file and section heading that explain it. Put law lines as top-level bullets und
 sections (for example "Critical rules"); step 9 records those headings in `config.json`.
 
 The hub carries the strict laws, the Domains index (standard tier), the "Agent tooling" line, the "keep
-docs current" law line (step 11) and the managed "Docs rules" block (skeleton in
+docs current" law line (step 11: add it now; its link resolves after step 9) and the managed "Docs rules" block (skeleton in
 [references/templates.md](references/templates.md)). Keep high-stakes always-on rules inline as law
 lines (security, data safety, irreversible operations) rather than only in a spoke. The hub is
 self-contained: Codex and Antigravity do not resolve `@` imports, so a law that lives only in an imported
@@ -233,11 +236,14 @@ directory file exists. Never put a directory file under a vendored directory.
    profile, tools, the budgets and defaults from [references/templates.md](references/templates.md)), then
    runs the installed `sync` and `check --skill`. It never refuses a dirty tree and prints the files it
    changed and the migration steps for the version. Apply and report those steps. A non-zero exit means
-   `sync` or `check` has findings; each names its fix.
-3. In `<repo>/.agents/kit/config.json`, set `lawSections` to the headings of the hub's law sections that
+   `sync` or `check` has findings; each names its fix. On an upgrade with a project `CLAUDE.md`, the
+   installer exits non-zero with K2 until the file is deleted: `sync` has just written
+   `claudeMdExcludes`, so delete it now (owner-approved, flag 1 of step 0), then rerun
+   `check --skill`.
+3. In `<repo>/.agents/kit/config.json`, set `lawSections` (full profile only) to the headings of the hub's law sections that
    you wrote in step 7. Without it, check K6 and the `commit-msg` hook see no law lines.
 4. From the repo root run `node .agents/kit/agent-docs.mjs check --skill <skill>/kit`. When it exits 0
-   with no K5 warning, set `referenceCheck` to `error` in `config.json` and run it again. K5 checks that
+   with no K5 warning, set `referenceCheck` (full profile only) to `error` in `config.json` and run it again. K5 checks that
    links, backticked paths and `name()` calls in the docs resolve; it stays at `warn` until then.
 5. Tell the owner two things you cannot do for them: a repo that uses `.githooks/` needs
    `git config core.hooksPath .githooks` once per clone, and agy users need Node on PATH.
