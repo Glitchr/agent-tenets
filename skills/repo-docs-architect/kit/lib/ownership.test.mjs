@@ -1,0 +1,84 @@
+import '../testkit.mjs';
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { makeRepo, cleanup } from '../testkit.mjs';
+import { git } from './git.mjs';
+import { ownedView, detectHusky } from './ownership.mjs';
+import { DEFAULT_CONFIG } from './config.mjs';
+import { adapterFile, docsRulesBlock, GENERATED } from './generate.mjs';
+import { SyncError } from './errors.mjs';
+
+after(cleanup);
+const cfg = DEFAULT_CONFIG;
+const ctx = { husky: false };
+const guard = { matcher: 'Write|Edit|Bash|PowerShell', hooks: [{ type: 'command', command: 'node "${CLAUDE_PROJECT_DIR}/.agents/kit/guard.mjs"' }] };
+const settings = (extra = {}) => JSON.stringify({
+  permissions: { allow: ['Bash(ls)'] },
+  claudeMdExcludes: ['**/node_modules/**', '**/mine/**'],
+  hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'sh block-raw-db-push.sh' }] }, guard] },
+  ...extra,
+}, null, 2);
+
+test('settings.json: ignores permissions and foreign hooks, tracks the guard matcher', () => {
+  const a = ownedView('.claude/settings.json', settings(), cfg, ctx);
+  const b = ownedView('.claude/settings.json', settings({ permissions: { deny: ['x'] } }), cfg, ctx);
+  assert.equal(a, b);
+  assert.ok(a.includes('node_modules'));
+  assert.ok(!a.includes('mine'));
+  assert.ok(!a.includes('block-raw-db-push'));
+  const changed = JSON.parse(settings());
+  changed.hooks.PreToolUse[1].matcher = 'Write';
+  assert.notEqual(ownedView('.claude/settings.json', JSON.stringify(changed), cfg, ctx), a);
+  assert.equal(ownedView('.claude/settings.json', JSON.stringify(JSON.parse(settings()), null, 4), cfg, ctx), a);
+});
+
+test('settings.json: invalid JSON is a SyncError', () => {
+  assert.throws(() => ownedView('.claude/settings.json', '{"a":1,}', cfg, ctx), (e) => e instanceof SyncError && /not valid JSON/.test(e.message));
+});
+
+test('hooks.json: only agent-docs-* groups are owned', () => {
+  const t = JSON.stringify({ mine: { a: 1 }, 'agent-docs-guard': { x: 1 } });
+  const v = ownedView('.agents/hooks.json', t, cfg, ctx);
+  assert.match(v, /agent-docs-guard/);
+  assert.doesNotMatch(v, /mine/);
+  assert.equal(ownedView('.agents/hooks.json', '{"mine":1}', cfg, ctx), '');
+});
+
+test('hub: the managed block only, EOL-normalized; nested AGENTS.md has no owned part', () => {
+  const block = docsRulesBlock({ profile: 'full', githooks: false });
+  const hub = `# Hub\r\n\r\n${block.replace(/\n/g, '\r\n')}tail\r\n`;
+  assert.equal(ownedView('AGENTS.md', hub, cfg, ctx), block);
+  assert.equal(ownedView('AGENTS.md', '# Hub\n', cfg, ctx), '');
+  assert.equal(ownedView('supabase/AGENTS.md', '# x\n', cfg, ctx), null);
+});
+
+test('generated files: whole text when marked, null when hand-written', () => {
+  assert.equal(ownedView('.claude/rules/a.md', adapterFile('a'), cfg, ctx), adapterFile('a'));
+  assert.equal(ownedView('.claude/rules/a.md', '@../../a/AGENTS.md\n', cfg, ctx), null);
+  assert.equal(ownedView('docs/agents/maintaining-agent-docs.md', `${GENERATED}\n# x\n`, cfg, ctx), `${GENERATED}\n# x\n`);
+});
+
+test('git hooks: marked lines only; husky empties .githooks and .gitattributes', () => {
+  const t = '#!/bin/sh\nnpm test\nfoo # agent-docs\nbar\n';
+  assert.equal(ownedView('.husky/pre-push', t, cfg, ctx), 'foo # agent-docs');
+  assert.equal(ownedView('.githooks/pre-commit', t, cfg, ctx), 'foo # agent-docs');
+  assert.equal(ownedView('.githooks/pre-commit', t, cfg, { husky: true }), '');
+  const ga = 'a\n# agent-docs\n.githooks/* text eol=lf\nb\n';
+  assert.equal(ownedView('.gitattributes', ga, cfg, ctx), '# agent-docs\n.githooks/* text eol=lf');
+  assert.equal(ownedView('.gitattributes', ga, cfg, { husky: true }), '');
+  assert.equal(ownedView('README.md', 'x', cfg, ctx), null);
+});
+
+test('detectHusky: .husky dir, or core.hooksPath under .husky', () => {
+  assert.equal(detectHusky(makeRepo({ a: '1' })), false);
+  assert.equal(detectHusky(makeRepo({ a: '1' }, { husky: true })), true);
+  const r = makeRepo({ a: '1' });
+  git(r, ['config', 'core.hooksPath', '.husky/_']);
+  assert.equal(detectHusky(r), true);
+  const g = makeRepo({ a: '1' });
+  git(g, ['config', 'core.hooksPath', '.githooks']);
+  mkdirSync(join(g, 'x'));
+  assert.equal(detectHusky(g), false);
+});
