@@ -1,0 +1,76 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  adapterFile, docsRulesBlock, applyManagedBlock, maintainingDoc, gitHookLines, BEGIN, END, GENERATED,
+} from './generate.mjs';
+import { bytes } from './text.mjs';
+
+test('adapterFile has frontmatter, marker first after it, and the import', () => {
+  const t = adapterFile('supabase/functions');
+  assert.equal(t, '---\npaths:\n  - "supabase/functions/**"\n---\n<!-- agent-docs:generated -->\n@../../supabase/functions/AGENTS.md\n');
+  assert.ok(t.startsWith('---\npaths:'));
+  assert.equal(t.split('\n')[4], GENERATED);
+});
+
+test('docsRulesBlock: full, lite and githooks variants', () => {
+  const full = docsRulesBlock({ profile: 'full', githooks: false });
+  assert.ok(full.startsWith(BEGIN + '\n') && full.endsWith(END + '\n'));
+  assert.match(full, /spoke/);
+  assert.match(full, /CLAUDE\.local\.md/);
+  assert.match(full, /--no-verify/);
+  assert.match(full, /maintaining-agent-docs\.md/);
+  assert.doesNotMatch(full, /core\.hooksPath/);
+  const lite = docsRulesBlock({ profile: 'lite', githooks: false });
+  assert.doesNotMatch(lite, /spoke/);
+  assert.ok(bytes(lite) < 900, String(bytes(lite)));
+  assert.ok(bytes(full) < 900, String(bytes(full)));
+  const gh = docsRulesBlock({ profile: 'full', githooks: true });
+  assert.match(gh, /Run `git config core\.hooksPath \.githooks` once per clone\./);
+});
+
+test('applyManagedBlock appends, replaces in place, and rejects broken markers', () => {
+  const block = docsRulesBlock({ profile: 'full', githooks: false });
+  const appended = applyManagedBlock('# Hub\n- law\n', block);
+  assert.equal(appended, '# Hub\n- law\n\n' + block);
+  assert.equal(applyManagedBlock(appended, block), appended);
+  const other = docsRulesBlock({ profile: 'lite', githooks: true });
+  const text = 'before\r\n' + block + 'after\n';
+  const out = applyManagedBlock(text, other);
+  assert.ok(out.startsWith('before\r\n' + BEGIN));
+  assert.ok(out.endsWith(END + '\nafter\n'));
+  assert.equal(out, 'before\r\n' + other + 'after\n');
+  assert.throws(() => applyManagedBlock(`${BEGIN}\n${BEGIN}\n${END}\n`, block), /markers/);
+  assert.throws(() => applyManagedBlock(`${BEGIN}\n${END}\n${END}\n`, block), /markers/);
+  assert.throws(() => applyManagedBlock(`${END}\n${BEGIN}\n`, block), /markers/);
+  assert.throws(() => applyManagedBlock(`${BEGIN}\nno end\n`, block), /markers/);
+});
+
+test('maintainingDoc renders version and profile, marker first', () => {
+  const full = maintainingDoc({ version: '2.0.0', profile: 'full' });
+  assert.equal(full.split('\n')[0], GENERATED);
+  assert.match(full, /2\.0\.0/);
+  assert.doesNotMatch(full, /\{\{/);
+  for (const w of ['Rules-Changed:', 'Docs-Reviewed:', '--no-verify', 'agent-docs*', 'covers:', 'K1', 'G4']) {
+    assert.ok(full.includes(w), w);
+  }
+  const lite = maintainingDoc({ version: '2.0.0', profile: 'lite' });
+  assert.doesNotMatch(lite, /\{\{/);
+  assert.ok(lite.length < full.length);
+});
+
+test('gitHookLines wraps each command in the one-line guard', () => {
+  const lite = gitHookLines('lite');
+  assert.deepEqual(Object.keys(lite), ['pre-commit']);
+  const full = gitHookLines('full');
+  assert.deepEqual(Object.keys(full), ['pre-commit', 'commit-msg', 'pre-push']);
+  for (const line of Object.values(full)) {
+    assert.ok(!line.includes('\n'));
+    assert.ok(line.startsWith('if [ -f .agents/kit/agent-docs.mjs ]'));
+    assert.ok(line.endsWith('fi # agent-docs'));
+    assert.ok(!line.includes('|| exit 0'));
+  }
+  assert.ok(full['pre-commit'].includes('node .agents/kit/agent-docs.mjs check --staged --fix --hook || exit $?;'));
+  assert.ok(full['commit-msg'].includes('node .agents/kit/agent-docs.mjs commit-msg "$1" --hook || exit $?;'));
+  assert.ok(full['pre-push'].includes('node .agents/kit/agent-docs.mjs stale --hook || exit $?;'));
+  assert.equal(lite['pre-commit'], full['pre-commit']);
+});
