@@ -1,6 +1,9 @@
 // The only file-system module for repo content. Paths are repo-relative with '/' separators.
-import { readFileSync, writeFileSync, mkdirSync, rmSync, chmodSync, existsSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import {
+  readFileSync, writeFileSync, mkdirSync, rmSync, chmodSync, existsSync, lstatSync, realpathSync,
+} from 'node:fs';
+import { dirname, join, relative, isAbsolute } from 'node:path';
+import { SyncError } from './errors.mjs';
 import { normalizeEol } from './text.mjs';
 
 export function readText(root, rel) {
@@ -10,8 +13,25 @@ export function readText(root, rel) {
   }
 }
 
+/** Refuse a symlinked target, or a parent that resolves outside the repo, before any write or delete. */
+function assertInside(root, rel) {
+  const abs = join(root, rel);
+  const refuse = () => new SyncError(`replace the symlink \`${rel}\` with a regular file, then rerun \`sync\``);
+  try {
+    if (lstatSync(abs).isSymbolicLink()) throw refuse();
+  } catch (e) {
+    if (e instanceof SyncError) throw e;
+    if (e.code !== 'ENOENT' && e.code !== 'ENOTDIR') throw e;
+  }
+  let parent = dirname(abs);
+  while (!existsSync(parent) && dirname(parent) !== parent) parent = dirname(parent);
+  const out = relative(realpathSync(root), realpathSync(parent));
+  if (out === '..' || out.startsWith('..\\') || out.startsWith('../') || isAbsolute(out)) throw refuse();
+}
+
 /** Write `text`, creating directories. An existing file keeps its line ending (CRLF stays CRLF). */
 export function writeText(root, rel, text, { mode } = {}) {
+  assertInside(root, rel);
   const abs = join(root, rel);
   const existing = existsSync(abs) ? readFileSync(abs, 'utf8') : null;
   const out = existing !== null && existing.includes('\r\n') ? normalizeEol(text).replace(/\n/g, '\r\n')
@@ -22,5 +42,6 @@ export function writeText(root, rel, text, { mode } = {}) {
 }
 
 export function remove(root, rel) {
+  assertInside(root, rel);
   rmSync(join(root, rel), { force: true });
 }

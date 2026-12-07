@@ -193,3 +193,56 @@ test('settings.json reindent plans no write; owned entry replaced, never duplica
   assert.deepEqual(p.writes.map((w) => w.rel), ['.claude/settings.json']);
   assert.equal(JSON.parse(readText(root, '.claude/settings.json')).hooks.PreToolUse.length, 1);
 });
+
+const exists = (root, rel) => readText(root, rel) !== null;
+const kitGroup = { hooks: [{ type: 'command', command: 'node "${CLAUDE_PROJECT_DIR}/.agents/kit/guard.mjs"' }] };
+
+test('tools: claude-code only writes no hooks.json and strips owned groups, keeping foreign ones', () => {
+  const hooks = JSON.stringify({ mine: { a: 1 }, 'agent-docs-guard': { PreToolUse: [] } });
+  const root = makeRepo({ 'AGENTS.md': HUB, 'supabase/AGENTS.md': '# s\n' });
+  sync(root, cfgFor({ tools: ['claude-code'] }));
+  assert.equal(exists(root, '.agents/hooks.json'), false);
+  assert.ok(exists(root, '.claude/rules/supabase.md'));
+  assert.ok(exists(root, '.claude/settings.json'));
+  put(root, '.agents/hooks.json', hooks);
+  sync(root, cfgFor({ tools: ['claude-code'] }));
+  assert.deepEqual(JSON.parse(readText(root, '.agents/hooks.json')), { mine: { a: 1 } });
+  assert.deepEqual(plan(root, cfgFor({ tools: ['claude-code'] })).writes, []);
+});
+
+test('tools: agy only writes no adapters, deletes marked ones, strips owned settings entries', () => {
+  const settings = JSON.stringify({
+    enabledPlugins: { x: true },
+    claudeMdExcludes: ['**/node_modules/**', '**/mine/**'],
+    hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'sh foreign.sh' }] }, kitGroup], SessionStart: [kitGroup] },
+  }, null, 2);
+  const root = makeRepo({ 'AGENTS.md': HUB, 'supabase/AGENTS.md': '# s\n', '.claude/settings.json': settings });
+  put(root, '.claude/rules/supabase.md', '---\npaths:\n  - "supabase/**"\n---\n<!-- agent-docs:generated -->\n@../../supabase/AGENTS.md\n');
+  const cfg = cfgFor({ tools: ['agy'] });
+  const p = sync(root, cfg);
+  assert.deepEqual(p.deletes, ['.claude/rules/supabase.md']);
+  assert.equal(exists(root, '.claude/rules/supabase.md'), false);
+  const s = JSON.parse(readText(root, '.claude/settings.json'));
+  assert.deepEqual(s.enabledPlugins, { x: true });
+  assert.deepEqual(s.claudeMdExcludes, ['**/mine/**']);
+  assert.equal(s.hooks.PreToolUse.length, 1);
+  assert.match(s.hooks.PreToolUse[0].hooks[0].command, /foreign/);
+  assert.equal(s.hooks.SessionStart, undefined);
+  assert.ok(exists(root, '.agents/hooks.json'));
+  assert.deepEqual(plan(root, cfg).writes, []);
+  assert.deepEqual(plan(root, cfg).deletes, []);
+  const bare = makeRepo({ 'AGENTS.md': HUB, 'supabase/AGENTS.md': '# s\n' });
+  sync(bare, cfg);
+  assert.equal(exists(bare, '.claude/settings.json'), false);
+  assert.equal(exists(bare, '.claude/rules/supabase.md'), false);
+});
+
+test('tools: codex only writes the hub block, maintaining doc and git hooks', () => {
+  const root = makeRepo({ 'AGENTS.md': HUB, 'supabase/AGENTS.md': '# s\n' });
+  const cfg = cfgFor({ tools: ['codex'] });
+  const p = sync(root, cfg);
+  assert.deepEqual(p.writes.map((w) => w.rel).sort(),
+    ['.githooks/commit-msg', '.githooks/pre-commit', '.githooks/pre-push', '.gitattributes', 'AGENTS.md',
+      'docs/agents/maintaining-agent-docs.md'].sort());
+  assert.deepEqual(plan(root, cfg).writes, []);
+});

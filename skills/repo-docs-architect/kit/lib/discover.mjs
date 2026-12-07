@@ -20,9 +20,10 @@ export function directoryRules(tracked, config) {
     if (!file.endsWith('/AGENTS.md')) continue;
     const dir = file.slice(0, -'/AGENTS.md'.length);
     if (dir === '' || isVendored(dir, config)) continue;
-    if (/[\s'"`]/.test(dir)) {
+    // The name reaches a shell command (the agy nested hook), so only letters, digits and . _ / - pass.
+    if (!/^[\p{L}\p{N}._/-]+$/u.test(dir)) {
       throw new SyncError(
-        `rename ${dir}: directory rules need a name without spaces or quotes, or add it to \`vendored\` in config.json`);
+        `rename ${dir}: directory rules need a name of letters, digits and . _ - only, or add it to \`vendored\` in config.json`);
     }
     dirs.push(dir);
   }

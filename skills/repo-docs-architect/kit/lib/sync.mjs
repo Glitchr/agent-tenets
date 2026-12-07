@@ -33,8 +33,12 @@ function mergeOwned(list, owned, planned) {
   return out;
 }
 
-function hooksJsonText(cur, dirs) {
+function hooksJsonText(cur, dirs, agy) {
   const obj = parseJsonFile('.agents/hooks.json', cur);
+  if (!agy) {
+    for (const k of Object.keys(obj)) if (k.startsWith(OWNED_GROUP_PREFIX)) delete obj[k];
+    return JSON.stringify(obj, null, 2) + '\n';
+  }
   const planned = {
     'agent-docs-guard': { PreToolUse: [{ matcher: 'write_file|edit_file|run_command',
       hooks: [{ type: 'command', command: 'node kit/guard.mjs', timeout: 10 }] }] },
@@ -52,8 +56,29 @@ function hooksJsonText(cur, dirs) {
   return JSON.stringify(out, null, 2) + '\n';
 }
 
-function settingsText(cur, config) {
+/** Drop the kit's entries from parsed settings, deleting containers that end up empty. */
+function stripSettings(s, config) {
+  const expected = new Set(excludePatterns(config));
+  if (Array.isArray(s.claudeMdExcludes)) {
+    s.claudeMdExcludes = s.claudeMdExcludes.filter((e) => !expected.has(e));
+    if (s.claudeMdExcludes.length === 0) delete s.claudeMdExcludes;
+  }
+  if (s.hooks && typeof s.hooks === 'object' && !Array.isArray(s.hooks)) {
+    for (const [event, groups] of Object.entries(s.hooks)) {
+      if (!Array.isArray(groups)) continue;
+      s.hooks[event] = groups.filter((g) => !isOwnedGroup(g));
+      if (s.hooks[event].length === 0 && groups.length > 0) delete s.hooks[event];
+    }
+    if (Object.keys(s.hooks).length === 0) delete s.hooks;
+  }
+}
+
+function settingsText(cur, config, claude) {
   const s = parseJsonFile('.claude/settings.json', cur);
+  if (!claude) {
+    stripSettings(s, config);
+    return JSON.stringify(s, null, 2) + '\n';
+  }
   const expected = excludePatterns(config);
   s.claudeMdExcludes = mergeOwned(Array.isArray(s.claudeMdExcludes) ? s.claudeMdExcludes : [],
     (e) => expected.includes(e), expected);
@@ -100,6 +125,8 @@ function gitattributesText(cur, withRule) {
  */
 export function planSync({ root, config, files, read, modes }) {
   const husky = detectHusky(root);
+  const claude = config.tools.includes('claude-code');
+  const agy = config.tools.includes('agy');
   const writes = [];
   const deletes = [];
   const modePlan = [];
@@ -117,7 +144,7 @@ export function planSync({ root, config, files, read, modes }) {
     throw new SyncError(`directories ${clash[0]} and ${clash[1]} flatten to the same adapter name; add one to \`vendored\` in config.json or rename it, then rerun \`sync\``);
   }
   const wanted = new Set();
-  for (const dir of dirs) {
+  for (const dir of claude ? dirs : []) {
     const rel = `.claude/rules/${adapterName(dir)}.md`;
     wanted.add(rel);
     const cur = read(rel);
@@ -138,8 +165,11 @@ export function planSync({ root, config, files, read, modes }) {
   if (hub !== null) {
     consider('AGENTS.md', applyManagedBlock(normalizeEol(hub), docsRulesBlock({ profile: config.profile, githooks: !husky })));
   }
-  consider('.agents/hooks.json', hooksJsonText(read('.agents/hooks.json'), dirs));
-  consider('.claude/settings.json', settingsText(read('.claude/settings.json'), config));
+  // A tool that is not configured has an empty owned part: its entries are removed, no file is created.
+  const hooksCur = read('.agents/hooks.json');
+  if (agy || hooksCur !== null) consider('.agents/hooks.json', hooksJsonText(hooksCur, dirs, agy));
+  const settingsCur = read('.claude/settings.json');
+  if (claude || settingsCur !== null) consider('.claude/settings.json', settingsText(settingsCur, config, claude));
 
   const hookDir = husky ? '.husky' : '.githooks';
   const lines = gitHookLines(config.profile);

