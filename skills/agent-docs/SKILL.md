@@ -172,6 +172,9 @@ Every rule you find (in an old hub, a `CLAUDE.md`, a rules file) gets a level on
 | 3 Spoke | how a subsystem works | `docs/architecture/<domain>.md` via a trigger-worded index row | no |
 | 4 Personal | status, preference, one person's workflow | personal memory | no |
 
+A level-2 rule is always written to its directory `AGENTS.md` (step 8), whatever the budget. While the budget
+allows, the hub also keeps a law line for it, never instead of the directory file.
+
 **Law line format**: one imperative sentence, target 200 characters or fewer (the kit's check K6 fails
 above `lawLineMaxChars`, default 300, counted on the line with its link markdown), plus a link to the
 file and section heading that explain it. Put law lines as top-level bullets under the hub's law
@@ -215,7 +218,7 @@ pointer files.
 
 ### 8. Directory rules files (level 2)
 
-A level-2 rule lives in `<dir>/AGENTS.md`. Expect one to three per repo, only for directories whose rules
+A level-2 rule always lives in `<dir>/AGENTS.md`, even when the hub is under budget. Expect one to three per repo, only for directories whose rules
 a change there must follow. Open each with this text, with `<dir>` filled in:
 
 > These rules apply to files under `<dir>/`. If you already created or changed a file here before seeing
