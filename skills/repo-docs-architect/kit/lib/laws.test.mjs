@@ -1,0 +1,69 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { lawLines, normalizeLaw, removedLaws, removedLawsMerge } from './laws.mjs';
+import { DEFAULT_CONFIG } from './config.mjs';
+import { sections, frontmatter, matchGlob } from './text.mjs';
+
+const config = { ...structuredClone(DEFAULT_CONFIG), lawSections: ['Critical rules'] };
+const hubText = [
+  '# Hub', '',
+  '## 2. Coding standards', '- not law', '',
+  '## 3. Critical rules — apply to ALL code', '- law one', '  - nested not law', '- law  two', '',
+  '## 4. Other', '- also not law', '',
+].join('\n');
+
+test('hub law lines come only from lawSections headings, top-level bullets', () => {
+  assert.deepEqual([...lawLines({ hubText, dirFiles: {}, config })].sort(), ['law one', 'law two']);
+});
+
+test('whitespace is normalized', () => {
+  const a = lawLines({ hubText: '## Critical rules\n- a  b\n', dirFiles: {}, config });
+  const b = lawLines({ hubText: '## Critical rules\n- a b\n', dirFiles: {}, config });
+  assert.deepEqual([...a], [...b]);
+  assert.equal(normalizeLaw('-   a \t b  '), 'a b');
+});
+
+test('directory files contribute every top-level bullet', () => {
+  const s = lawLines({ hubText: '', dirFiles: { 'supabase/AGENTS.md': '# x\n- trap one\n  - nested\n- trap two\n' }, config });
+  assert.deepEqual([...s].sort(), ['trap one', 'trap two']);
+});
+
+test('removedLaws catches a swap and ignores a move to a directory file', () => {
+  assert.deepEqual(removedLaws(new Set(['a', 'b']), new Set(['b', 'c'])), ['a']);
+  const before = lawLines({ hubText, dirFiles: {}, config });
+  const after = lawLines({
+    hubText: hubText.replace('- law one\n', ''),
+    dirFiles: { 'supabase/AGENTS.md': '- law one\n' },
+    config,
+  });
+  assert.deepEqual(removedLaws(before, after), []);
+});
+
+test('removedLawsMerge reports only lines in both parents and absent in the result', () => {
+  assert.deepEqual(removedLawsMerge(new Set(['a']), new Set(['b']), new Set()), []);
+  assert.deepEqual(removedLawsMerge(new Set(['a']), new Set(['a']), new Set()), ['a']);
+});
+
+test('sections splits by heading with level and body', () => {
+  const s = sections('pre\n# A\nx\n## B\ny\n');
+  assert.deepEqual(s.map((x) => [x.heading, x.level]), [['A', 1], ['B', 2]]);
+  assert.equal(s[0].body, 'x\n');
+});
+
+test('frontmatter parses scalars, flow lists and block lists', () => {
+  const md = '---\ntitle: T\npaths: [a/**, "b.md"]\ncovers:\n  - x/*.ts\n  - y\nn: 3\n---\nbody\n';
+  const { data, body } = frontmatter(md);
+  assert.equal(body, 'body\n');
+  assert.deepEqual(data, { title: 'T', paths: ['a/**', 'b.md'], covers: ['x/*.ts', 'y'], n: 3 });
+  assert.deepEqual(frontmatter('no fm\n'), { data: null, body: 'no fm\n' });
+});
+
+test('matchGlob handles **, *, ?', () => {
+  assert.ok(matchGlob('a/node_modules/b/c.js', '**/node_modules/**'));
+  assert.ok(matchGlob('node_modules/c.js', '**/node_modules/**'));
+  assert.ok(matchGlob('supabase/migrations/x.sql', 'supabase/**'));
+  assert.ok(matchGlob('README.md', '*.md'));
+  assert.ok(!matchGlob('docs/README.md', '*.md'));
+  assert.ok(matchGlob('a1', 'a?'));
+  assert.ok(!matchGlob('a/b', 'a?'));
+});
