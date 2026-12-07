@@ -1,5 +1,5 @@
 ---
-name: repo-docs-architect
+name: agent-docs
 description: >-
   Restructure or create a codebase's documentation as a navigable hub-and-spoke model: a lean
   always-on agent-instructions hub (AGENTS.md) linking to per-subsystem deep-dive docs written from an

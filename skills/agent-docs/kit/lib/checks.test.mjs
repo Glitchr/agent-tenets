@@ -168,9 +168,9 @@ test('K9 with a skill dir compares with manifests/<VERSION>, which a branch cann
 });
 
 test('K10 flags a vendored skill', () => {
-  const root = synced({ '.claude/skills/repo-docs-architect/SKILL.md': 'x\n' });
+  const root = synced({ '.claude/skills/agent-docs/SKILL.md': 'x\n' });
   assert.ok(ids(run(root)).includes('K10'));
-  const root2 = synced({ '.agents/skills/repo-docs-architect/SKILL.md': 'x\n' });
+  const root2 = synced({ '.agents/skills/agent-docs/SKILL.md': 'x\n' });
   assert.ok(ids(run(root2, cfgFor({ profile: 'lite' }))).includes('K10'));
 });
 

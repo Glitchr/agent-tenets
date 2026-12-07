@@ -19,7 +19,7 @@ npx skills check       # check for newer versions
 
 | Skill | What it does |
 | --- | --- |
-| [repo-docs-architect](skills/repo-docs-architect/SKILL.md) | Restructures or creates a codebase's docs as a hub (`AGENTS.md`) linking to per-subsystem spokes written from an audit of the code. |
+| [agent-docs](skills/agent-docs/SKILL.md) | Restructures or creates a codebase's docs as a hub (`AGENTS.md`) linking to per-subsystem spokes written from an audit of the code. |
 
 ## Versions
 

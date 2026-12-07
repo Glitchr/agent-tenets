@@ -17,7 +17,7 @@ import { readText } from './fsio.mjs';
 
 const KIT = '.agents/kit';
 const CONFIG = `${KIT}/config.json`;
-const SKILL_DIRS = ['.claude/skills/repo-docs-architect/', '.agents/skills/repo-docs-architect/'];
+const SKILL_DIRS = ['.claude/skills/agent-docs/', '.agents/skills/agent-docs/'];
 const SOURCE_LIMIT = 1 << 20;
 const f = (id, level, message, fix) => ({ id, level, message, fix });
 

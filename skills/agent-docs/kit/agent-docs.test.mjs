@@ -356,8 +356,8 @@ test('stale: no upstream and no origin/HEAD skips with one line', () => {
 function fakeHome(version) {
   const home = mkdtempSync(join(tmpdir(), 'agent-docs-home-'));
   if (version !== null) {
-    mkdirSync(join(home, '.claude/skills/repo-docs-architect/kit'), { recursive: true });
-    writeFileSync(join(home, '.claude/skills/repo-docs-architect/kit/VERSION'), `${version}\n`);
+    mkdirSync(join(home, '.claude/skills/agent-docs/kit'), { recursive: true });
+    writeFileSync(join(home, '.claude/skills/agent-docs/kit/VERSION'), `${version}\n`);
   }
   return home;
 }

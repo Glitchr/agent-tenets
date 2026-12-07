@@ -50,7 +50,7 @@ Run `node .agents/kit/agent-docs.mjs check` at any time. Each failure names its 
 - K7 a line starts with `Canary `: remove it.
 - K8 a `docs/architecture/*.md` is not in the hub's Domains index, or has no `covers:`: add the row or the frontmatter.
 - K9 kit files differ from the release: review the change as code, or rerun the skill's upgrade.
-- K10 the skill is vendored in the repo (`.claude/skills/repo-docs-architect/` or `.agents/skills/repo-docs-architect/`): remove it and install the skill per machine.
+- K10 the skill is vendored in the repo (`.claude/skills/agent-docs/` or `.agents/skills/agent-docs/`): remove it and install the skill per machine.
 
 The guard (G1-G4) denies, as an agent writes, a `CLAUDE.md`, an edit that pushes the hub past budget, a change to a generated part, and a bypass of the git hooks.
 {{#full}}

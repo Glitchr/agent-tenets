@@ -26,7 +26,7 @@ export function versionNotice(root, home = process.env.AGENT_DOCS_HOME || homedi
   if (mine) {
     let best = null;
     for (const dir of SKILL_DIRS) {
-      const v = readVersion(join(home, dir, 'repo-docs-architect/kit/VERSION'));
+      const v = readVersion(join(home, dir, 'agent-docs/kit/VERSION'));
       if (v && newer(v, best ?? mine)) best = v;
     }
     if (best) {
