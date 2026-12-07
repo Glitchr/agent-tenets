@@ -1,6 +1,6 @@
-// Tests for nested-agents-hook.mjs, an Antigravity (agy) PreToolUse hook.
-// Run: node --test scripts/nested-agents-hook.test.mjs
-// Each test copies the real hook into <repo>/.agents/hooks/ (where it is installed, so its location
+// Tests for nested-agents.mjs, an Antigravity (agy) PreToolUse hook.
+// Run: node --test kit/nested-agents.test.mjs
+// Each test copies the real hook into <repo>/.agents/kit/ (where it is installed, so its location
 // gives the repo root) and runs it as a subprocess: JSON on stdin, decision JSON on stdout. Its
 // arguments are the repo-relative directories whose AGENTS.md it may deliver (from hooks.json).
 import { test, after } from 'node:test';
@@ -11,7 +11,7 @@ import { join, sep } from 'node:path';
 import { tmpdir, userInfo } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
-const SOURCE = fileURLToPath(new URL('./nested-agents-hook.mjs', import.meta.url));
+const SOURCE = fileURLToPath(new URL('./nested-agents.mjs', import.meta.url));
 let hook; // the installed copy for the current test's repo
 
 const created = [];
@@ -24,8 +24,8 @@ function workspace() {
   mkdirSync(join(root, 'sub', 'deep'), { recursive: true });
   mkdirSync(join(root, 'plain'), { recursive: true });
   writeFileSync(join(root, 'sub', 'AGENTS.md'), 'SUB RULES');
-  mkdirSync(join(root, '.agents', 'hooks'), { recursive: true });
-  hook = join(root, '.agents', 'hooks', 'nested-agents.mjs');
+  mkdirSync(join(root, '.agents', 'kit'), { recursive: true });
+  hook = join(root, '.agents', 'kit', 'nested-agents.mjs');
   copyFileSync(SOURCE, hook);
   return { root, state: tempDir('nah-state-') };
 }

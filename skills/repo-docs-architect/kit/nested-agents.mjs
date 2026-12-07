@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Antigravity (agy) PreToolUse hook: delivers directory rules (<dir>/AGENTS.md), which agy never loads.
-// Install at <repo>/.agents/hooks/nested-agents.mjs; .agents/hooks.json runs
-// node hooks/nested-agents.mjs <dir> [<dir> ...]
+// Install at <repo>/.agents/kit/nested-agents.mjs; .agents/hooks.json runs
+// node kit/nested-agents.mjs <dir> [<dir> ...]
 // Each <dir> is relative to the repo root, which is two levels above this file (not agy's
 // workspacePaths: launched in a subdirectory, agy reports that subdirectory as the workspace). Only
 // listed directories are delivered, so a dependency's AGENTS.md (node_modules) never reaches the agent.
