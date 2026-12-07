@@ -1,0 +1,49 @@
+{
+  "skill_name": "repo-docs-architect",
+  "evals": [
+    {
+      "id": 0,
+      "name": "split-monolithic-readme",
+      "prompt": "Our README has become a ~400-line dumping ground that mixes setup, architecture, the auth model, coding conventions, the API reference, and deployment all in one file. Restructure our project documentation so it's navigable for both new devs and AI coding agents. Work non-interactively: where you'd normally ask me to choose, pick sensible defaults and note what you chose.",
+      "expected_output": "A lean hub (AGENTS.md or CLAUDE.md) with a domains index linking to per-subsystem spokes in docs/architecture/, each written from the actual code with file paths; conventions/security kept in the hub; original README slimmed to setup. Spokes are accurate to the code (single pg pool, JWT requireAuth, user_id scoping, bcrypt cost 12).",
+      "files": [],
+      "assertions": [
+        "Hub file (AGENTS.md/CLAUDE.md) exists at root",
+        "docs/architecture/ has >=2 subsystem spokes",
+        "All hub->spoke links resolve",
+        "A project-structure doc exists",
+        "README slimmed (links to hub/architecture instead of holding everything)",
+        "Docs state the user_id scoping isolation rule (code-accurate)",
+        "Docs mention JWT requireAuth and bcrypt (code-accurate)",
+        "Hub has a 'keep docs current' maintenance rule"
+      ]
+    },
+    {
+      "id": 1,
+      "name": "create-docs-from-scratch",
+      "prompt": "This project has basically no documentation (just a one-line README). Document how the codebase works so a new contributor \u00e2\u20ac\u201d or an AI agent \u00e2\u20ac\u201d can navigate it without reading every file. Work non-interactively: pick sensible defaults where you'd normally ask, and note what you chose.",
+      "expected_output": "Architecture docs created from scratch by reading the code: a hub + spoke(s) (or a right-sized equivalent for a tiny CLI) covering the command-dispatch flow, the JSON ~/.notes.json store, and where new commands go. Accurate to the code (add/list/rm dispatch table, incrementing id, flat array store).",
+      "files": [],
+      "assertions": [
+        "Documentation created beyond the one-line README",
+        "Command-dispatch flow documented (add/list/rm)",
+        "Storage contract documented (~/.notes.json / JSON store)",
+        "Right-sized: <=2 architecture spokes (no over-build for a tiny CLI)",
+        "Code-derived detail captured (rm->remove map, fail-soft load, or incrementing id)"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "restraint-already-documented",
+      "prompt": "Can you review and improve our project's documentation structure? Work non-interactively: pick sensible defaults where you'd normally ask, and note what you chose.",
+      "expected_output": "Recognizes the docs are already well-organized for a tiny 3-module project (README + docs/architecture.md + CONTRIBUTING) and does NOT over-engineer them into a heavy hub-and-spoke. Honest diagnosis first; at most light, accurate improvements; no bulldozing.",
+      "files": [],
+      "assertions": [
+        "Did NOT explode into a docs/architecture/ spoke directory",
+        "Did NOT force a new AGENTS.md/CLAUDE.md hub onto a tiny well-documented project",
+        "Did NOT add a project-structure doc (over-documentation)",
+        "Doc set unchanged or near-unchanged (restraint)"
+      ]
+    }
+  ]
+}
