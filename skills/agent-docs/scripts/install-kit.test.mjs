@@ -172,3 +172,12 @@ test('an invalid config.json exits 1 with the fix text before anything is writte
   assert.equal(read(repo, '.agents/kit/VERSION'), '1.0.0\n');
   assert.equal(read(repo, '.agents/kit/MANIFEST'), manifest);
 });
+
+test('an untracked symlink to a directory does not crash the changed-files snapshot', (t) => {
+  const repo = makeRepo({ 'README.md': '# x\n' });
+  const target = mkdtempSync(join(tmpdir(), 'agent-docs-linkdir-'));
+  try { symlinkSync(target, join(repo, 'linked-dir'), 'dir'); } catch { return t.skip('symlinks unavailable'); }
+  const r = node(INSTALL, [repo, '--profile', 'lite'], SKILL);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.doesNotMatch(r.stderr, /EISDIR/);
+});

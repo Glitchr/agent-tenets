@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Installs the kit into <repo>/.agents/kit/, then runs the installed `sync` and `check --skill`.
 // Never refuses a dirty tree: it writes only .agents/kit/** and what `sync` owns.
-import { readFileSync, existsSync, statSync } from 'node:fs';
+import { readFileSync, existsSync, statSync, lstatSync, readlinkSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { dirname, join, resolve, sep } from 'node:path';
@@ -76,14 +76,22 @@ function staleCandidates(repoManifestPath, oldVersion) {
   return out;
 }
 
+/** A symlink hashes its target text, a regular file its bytes, a missing path is 'deleted'; any other type (a directory) has no content. */
+function fingerprint(abs) {
+  let st;
+  try { st = lstatSync(abs); } catch { return 'deleted'; }
+  const hash = (data) => createHash('sha256').update(data).digest('hex');
+  if (st.isSymbolicLink()) return `link:${hash(readlinkSync(abs))}`;
+  return st.isFile() ? hash(readFileSync(abs)) : 'other';
+}
+
 /** Path -> content hash for every modified, deleted or untracked file (untracked files listed one by one). */
 function snapshot(cwd) {
   const r = spawnSync('git', ['ls-files', '-m', '-d', '-o', '--exclude-standard', '-z'],
     { cwd, encoding: 'utf8', windowsHide: true });
   const out = new Map();
   for (const p of r.stdout.split('\0').filter(Boolean)) {
-    const abs = join(cwd, p);
-    out.set(p, existsSync(abs) ? createHash('sha256').update(readFileSync(abs)).digest('hex') : 'deleted');
+    out.set(p, fingerprint(join(cwd, p)));
   }
   return out;
 }

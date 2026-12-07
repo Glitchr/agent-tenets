@@ -36,7 +36,9 @@ export function makeRepo(files, { commit = true, husky = false, kit = false } = 
   created.push(root);
   run(root, ['init', '-q']);
   for (const [k, v] of [['user.name', 'Test'], ['user.email', 'test@example.com'],
-    ['commit.gpgsign', 'false'], ['core.autocrlf', 'false']]) run(root, ['config', k, v]);
+    ['commit.gpgsign', 'false'], ['core.autocrlf', 'false'],
+    // Windows behaves as filemode=false; pin it so a POSIX run records the same 100644 a Windows run does.
+    ['core.filemode', 'false']]) run(root, ['config', k, v]);
   for (const [rel, text] of Object.entries(files)) put(root, rel, text);
   if (husky) {
     put(root, '.husky/pre-commit', '#!/bin/sh\n');
