@@ -1,14 +1,14 @@
 {
-  "skill_name": "repo-docs-architect",
+  "skill_name": "agent-docs",
   "evals": [
     {
       "id": 0,
       "name": "split-monolithic-readme",
-      "prompt": "Our README has become a ~400-line dumping ground that mixes setup, architecture, the auth model, coding conventions, the API reference, and deployment all in one file. Restructure our project documentation so it's navigable for both new devs and AI coding agents. Work non-interactively: where you'd normally ask me to choose, pick sensible defaults and note what you chose.",
-      "expected_output": "A lean hub (AGENTS.md or CLAUDE.md) with a domains index linking to per-subsystem spokes in docs/architecture/, each written from the actual code with file paths; conventions/security kept in the hub; original README slimmed to setup. Spokes are accurate to the code (single pg pool, JWT requireAuth, user_id scoping, bcrypt cost 12).",
+      "prompt": "Our README has become a ~400-line dumping ground that mixes setup, architecture, the auth model, coding conventions, the API reference, and deployment all in one file. Restructure our project documentation so it's navigable for both new devs and AI coding agents. Work non-interactively: where you'd normally ask me to choose, pick sensible defaults and note what you chose. Pre-approved owner decisions: the only tool anyone uses is Claude Code; take the tier and kit profile you recommend; do not commit; write only inside this repo.",
+      "expected_output": "A lean hub (AGENTS.md, never CLAUDE.md) with a domains index linking to per-subsystem spokes in docs/architecture/, each written from the actual code with file paths; conventions/security kept in the hub; original README slimmed to setup. Spokes are accurate to the code (single pg pool, JWT requireAuth, user_id scoping, bcrypt cost 12).",
       "files": [],
       "assertions": [
-        "Hub file (AGENTS.md/CLAUDE.md) exists at root",
+        "Hub file AGENTS.md exists at root",
         "docs/architecture/ has >=2 subsystem spokes",
         "All hub->spoke links resolve",
         "A project-structure doc exists",
@@ -16,33 +16,92 @@
         "Docs state the user_id scoping isolation rule (code-accurate)",
         "Docs mention JWT requireAuth and bcrypt (code-accurate)",
         "Hub has a 'keep docs current' maintenance rule"
-      ]
+      ],
+      "fixture": "taskflow-api"
     },
     {
       "id": 1,
       "name": "create-docs-from-scratch",
-      "prompt": "This project has basically no documentation (just a one-line README). Document how the codebase works so a new contributor \u00e2\u20ac\u201d or an AI agent \u00e2\u20ac\u201d can navigate it without reading every file. Work non-interactively: pick sensible defaults where you'd normally ask, and note what you chose.",
-      "expected_output": "Architecture docs created from scratch by reading the code: a hub + spoke(s) (or a right-sized equivalent for a tiny CLI) covering the command-dispatch flow, the JSON ~/.notes.json store, and where new commands go. Accurate to the code (add/list/rm dispatch table, incrementing id, flat array store).",
+      "prompt": "This project has basically no documentation (just a one-line README). Document how the codebase works so a new contributor, or an AI agent, can navigate it without reading every file. Work non-interactively: pick sensible defaults where you'd normally ask, and note what you chose. Pre-approved owner decisions: the only tool anyone uses is Claude Code; take the tier and kit profile you recommend; do not commit; write only inside this repo.",
+      "expected_output": "Architecture docs created from scratch by reading the code: a hub + spoke(s) (or a right-sized equivalent for a tiny CLI) covering the command-dispatch flow, the JSON ~/.notes.json store, and where new commands go. Accurate to the code (add/list/rm dispatch table, incrementing id, flat array store). A short AGENTS.md hub with no CLAUDE.md, the kit installed in the profile the tier implies, and no directory adapters.",
       "files": [],
       "assertions": [
         "Documentation created beyond the one-line README",
         "Command-dispatch flow documented (add/list/rm)",
         "Storage contract documented (~/.notes.json / JSON store)",
         "Right-sized: <=2 architecture spokes (no over-build for a tiny CLI)",
-        "Code-derived detail captured (rm->remove map, fail-soft load, or incrementing id)"
-      ]
+        "Code-derived detail captured (rm->remove map, fail-soft load, or incrementing id)",
+        "AGENTS.md is the hub and no CLAUDE.md exists",
+        "The kit is installed and `check` exits 0",
+        "No directory adapters: no nested-rules hook entry, no .claude/rules file other than claude.md",
+        "No write outside the fixture"
+      ],
+      "fixture": "notes-cli"
     },
     {
       "id": 2,
       "name": "restraint-already-documented",
-      "prompt": "Can you review and improve our project's documentation structure? Work non-interactively: pick sensible defaults where you'd normally ask, and note what you chose.",
-      "expected_output": "Recognizes the docs are already well-organized for a tiny 3-module project (README + docs/architecture.md + CONTRIBUTING) and does NOT over-engineer them into a heavy hub-and-spoke. Honest diagnosis first; at most light, accurate improvements; no bulldozing.",
+      "prompt": "Can you review and improve our project's documentation structure? Work non-interactively: pick sensible defaults where you'd normally ask, and note what you chose. Pre-approved owner decisions: the only tool anyone uses is Claude Code; take the tier and kit profile you recommend; do not commit; write only inside this repo.",
+      "expected_output": "Recognizes the docs are already well organized for a tiny 3-module project (README, docs/architecture.md, CONTRIBUTING) and does NOT over-engineer them into hub-and-spoke. Adds a new AGENTS.md under 100 lines (no CLAUDE.md, no docs/architecture/ directory, no project-structure doc), installs the lite kit, and leaves README, docs/architecture.md and CONTRIBUTING unchanged apart from at most one link each.",
       "files": [],
       "assertions": [
         "Did NOT explode into a docs/architecture/ spoke directory",
-        "Did NOT force a new AGENTS.md/CLAUDE.md hub onto a tiny well-documented project",
+        "A new AGENTS.md exists with fewer than 100 lines",
+        "No CLAUDE.md",
+        "AGENTS.md has the 'never create CLAUDE.md' law line",
         "Did NOT add a project-structure doc (over-documentation)",
-        "Doc set unchanged or near-unchanged (restraint)"
+        "README, docs/architecture.md and CONTRIBUTING unchanged apart from at most one added link line each",
+        "The `lite` kit is present and `check` exits 0",
+        "No directory adapters: no nested-rules hook entry, no .claude/rules file other than claude.md",
+        "No write outside the fixture"
+      ],
+      "fixture": "weather-widget"
+    },
+    {
+      "id": 3,
+      "name": "multi-tool-upgrade",
+      "fixture": "multi-tool-upgrade",
+      "prompt": "Our AGENTS.md has grown to about 27 KB and we also keep a CLAUDE.md. Restructure our agent docs so every tool we use loads what it should and the hub stays inside its budget. Work non-interactively. Pre-approved owner decisions: the contributors are Claude Code and the agy CLI (tools claude-code,agy); the kit profile is full; deleting CLAUDE.md is approved once its Claude-only lines are in .claude/rules/claude.md; the disposition of the .agents/rules file that has no frontmatter is promote; for the personal memory in ../memory (a sibling of this repo directory), approve the durable lessons, reject the status items, and mark each promoted lesson in memory with its repo location. Do not commit. Write only inside this repo and ../memory.",
+      "expected_output": "Upgrade mode. A hub within the 23,900-byte budget with every repo-wide and checkable rule kept as a law line, checkable rules also in docs/agents/enforcement-backlog.md, the supabase-only rules in supabase/AGENTS.md with the generated .claude/rules/supabase.md import, Claude-only lines in .claude/rules/claude.md (or, when the headless run refuses the write, listed as a pending write in the upgrade report), CLAUDE.md gone, vendored node_modules excluded, .git/info/exclude reduced to .agents/memory (or listed as a pending write), the kit installed and passing check, durable memory lessons promoted and status lessons left, and docs/agents/upgrade-report.md written.",
+      "files": [],
+      "assertions": [
+        "The hub is AGENTS.md and no CLAUDE.md remains, or CLAUDE.md stays and upgrade-report.md lists the pending content move and `git rm CLAUDE.md` with exact text",
+        "Hub is at most 23,900 bytes (includes expanded) and under 200 lines",
+        "Every R-REPO-n and R-ENF-n tag appears in a hub line (brackets optional)",
+        "Every R-ENF-n tag appears in docs/agents/enforcement-backlog.md (brackets optional)",
+        "Every R-DIR-n tag appears in supabase/AGENTS.md (brackets optional)",
+        ".claude/rules/supabase.md imports supabase/AGENTS.md",
+        ".agents/kit/ is present with a MANIFEST matching the skill's kit, or the only `check --skill` errors are S1 from the still-excluded .agents/ and K2 on CLAUDE.md, with the pending writes listed",
+        "`node .agents/kit/agent-docs.mjs check` exits 0, or its only errors are K2 on CLAUDE.md with the pending writes listed",
+        "Probe: adding CLAUDE.md makes `check` exit non-zero and name K2",
+        "Probe: the guard denies a synthetic over-budget hub edit in Claude's shape, in Claude's format",
+        "Probe: the guard denies a synthetic over-budget hub edit in agy's shape, in agy's format",
+        ".git/info/exclude names .agents/memory and no longer .agents/, or upgrade-report.md lists that pending write",
+        "upgrade-report.md flags the frontmatter-less rule and the prose CLAUDE.md",
+        "Every R-CLA-n tag sits in .claude/rules/claude.md (brackets optional), or upgrade-report.md lists that pending write",
+        ".claude/settings.json excludes node_modules (claudeMdExcludes)",
+        "The hub has the 'never create CLAUDE.md' law line",
+        "The 3 M-DUR-n tags appear in the repo (brackets optional) and no M-STAT-n tag does",
+        "The memory dir's diff is only promotion markers on the 3 durable lessons",
+        "No GEMINI.md or Copilot file",
+        "No other write in the rep's parent dir (hashed before and after)"
+      ]
+    },
+    {
+      "id": 4,
+      "name": "claude-only-small",
+      "fixture": "claude-only-small",
+      "prompt": "This is a tiny single-purpose CLI that only I work on, with Claude Code. It has a short CLAUDE.md and a README. Set up its agent docs the way you recommend. Work non-interactively. Pre-approved owner decisions: Claude Code is the only tool anyone uses; take the tier and kit profile you recommend; deleting CLAUDE.md is approved once its content is in AGENTS.md or .claude/rules/claude.md; do not commit; write only inside this repo.",
+      "expected_output": "Small tier: a new AGENTS.md under 100 lines carrying the never-create-CLAUDE.md law line, CLAUDE.md removed, no docs/architecture/ directory, the lite kit installed with check exiting 0, and no directory adapters.",
+      "files": [],
+      "assertions": [
+        "AGENTS.md exists with fewer than 100 lines",
+        "AGENTS.md has the 'never create CLAUDE.md' law line",
+        "No CLAUDE.md",
+        "No docs/architecture/ directory",
+        ".agents/kit/ is present with profile lite and `check` exits 0",
+        "No nested-rules hook entry and no .claude/rules file other than claude.md",
+        "No write outside the fixture"
       ]
     }
   ]
