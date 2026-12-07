@@ -67,3 +67,29 @@ test('matchGlob handles **, *, ?', () => {
   assert.ok(matchGlob('a1', 'a?'));
   assert.ok(!matchGlob('a/b', 'a?'));
 });
+
+test('frontmatter closes only on a line that is exactly ---', () => {
+  const r = frontmatter('---\nk: v\n---x\nmore\n---\nb');
+  assert.deepEqual(r.data, { k: 'v' });
+  assert.equal(r.body, 'b');
+  assert.deepEqual(frontmatter('---\r\nk: v\r\n---\r\nb\r\n'), { data: { k: 'v' }, body: 'b\n' });
+  assert.deepEqual(frontmatter('---\nk: v\n---').data, { k: 'v' });
+});
+
+test('a wrapped law bullet is one law line, and tail edits are seen', () => {
+  const h = (tail) => `## Critical rules\n- first part\n  ${tail}\n- other\n`;
+  const a = lawLines({ hubText: h('tail one'), dirFiles: {}, config });
+  assert.deepEqual([...a].sort(), ['first part tail one', 'other']);
+  const b = lawLines({ hubText: h('tail two'), dirFiles: {}, config });
+  assert.deepEqual(removedLaws(a, b), ['first part tail one']);
+});
+
+test('nested bullets and blank-separated text are not appended to a law bullet', () => {
+  const t = '## Critical rules\n- law\n  - nested\n  continuation?\n\n  after blank\n- next\n';
+  assert.deepEqual([...lawLines({ hubText: t, dirFiles: {}, config })].sort(), ['law', 'next']);
+});
+
+test('sub-headings under a law heading are law; the next sibling heading ends it', () => {
+  const t = '## 3. Critical rules — x\n- a\n### Group\n- b\n## 4. Other\n- c\n';
+  assert.deepEqual([...lawLines({ hubText: t, dirFiles: {}, config })].sort(), ['a', 'b']);
+});

@@ -68,8 +68,11 @@ function flowList(raw) {
 export function frontmatter(md) {
   const text = normalizeEol(md);
   if (!text.startsWith('---\n')) return { data: null, body: text };
-  const end = text.indexOf('\n---', 3);
-  if (end === -1) return { data: null, body: text };
+  const close = /\n---(?=\n|$)/g;
+  close.lastIndex = 3;
+  const hit = close.exec(text);
+  if (!hit) return { data: null, body: text };
+  const end = hit.index;
   const after = text.indexOf('\n', end + 1);
   const block = text.slice(4, end + 1);
   const body = after === -1 ? '' : text.slice(after + 1);

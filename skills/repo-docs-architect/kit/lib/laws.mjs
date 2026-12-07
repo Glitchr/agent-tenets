@@ -6,13 +6,23 @@ export function normalizeLaw(line) {
   return line.replace(/^\s*-\s+/, '').replace(/\s+/g, ' ').trim();
 }
 
+// Top-level bullets, each joined with its indented continuation lines. A continuation ends at a blank
+// line, a heading or the next bullet, and stops for good once a nested bullet starts.
 const topBullets = (body) => {
   const out = [];
   let fenced = false;
+  let cur = null;
+  let open = false;
+  const flush = () => { if (cur !== null) out.push(normalizeLaw(cur)); cur = null; open = false; };
   for (const l of body.split('\n')) {
-    if (/^\s*(```|~~~)/.test(l)) fenced = !fenced;
-    if (!fenced && /^- /.test(l)) out.push(normalizeLaw(l));
+    if (/^\s*(```|~~~)/.test(l)) { fenced = !fenced; flush(); continue; }
+    if (fenced) continue;
+    if (/^- /.test(l)) { flush(); cur = l; open = true; }
+    else if (open && /^\s+[-*+]\s/.test(l)) open = false;
+    else if (open && /^\s+\S/.test(l)) cur += ' ' + l;
+    else flush();
   }
+  flush();
   return out;
 };
 
