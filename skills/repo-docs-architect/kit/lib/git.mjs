@@ -57,7 +57,7 @@ export function upstreamRange(root) {
 }
 
 export function rangeFiles(root, range) {
-  return nul(git(root, ['diff', '--name-only', '-z', range]));
+  return nul(git(root, ['diff', '--name-only', '--no-renames', '-z', range]));
 }
 
 /** path -> mode for tracked paths; untracked paths are absent. */

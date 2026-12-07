@@ -46,11 +46,11 @@ export function parseConfig(text) {
     if (key === 'budget') {
       if (!isObject(value)) throw fail('budget must be an object');
       for (const [bk, bv] of Object.entries(value)) {
-        if (!(bk in out.budget)) { process.stderr.write(`agent-docs: unknown config key budget.${bk}\n`); continue; }
+        if (!Object.hasOwn(out.budget, bk)) { process.stderr.write(`agent-docs: unknown config key budget.${bk}\n`); continue; }
         if (!isPositiveNumber(bv)) throw fail(`budget.${bk} must be a positive number`);
         out.budget[bk] = bv;
       }
-    } else if (key in SCALAR_CHECKS) {
+    } else if (Object.hasOwn(SCALAR_CHECKS, key)) {
       const [ok, expected] = SCALAR_CHECKS[key];
       if (!ok(value)) throw fail(`${key} must be ${expected}`);
       out[key] = structuredClone(value);

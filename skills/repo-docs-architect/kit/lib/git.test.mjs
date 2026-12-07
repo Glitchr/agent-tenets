@@ -3,7 +3,7 @@ import { cleanup, makeRepo } from '../testkit.mjs';
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { writeFileSync, mkdirSync, existsSync, mkdtempSync, rmSync, readFileSync } from 'node:fs';
+import { writeFileSync, mkdirSync, statSync, existsSync, mkdtempSync, rmSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -175,4 +175,18 @@ test('a parent GIT_INDEX_FILE does not leak into temp repos (spawned and in-proc
     assert.equal(existsSync(join(stray, 'other-index')), false);
     rmSync(out.root, { recursive: true, force: true });
   } finally { rmSync(stray, { recursive: true, force: true }); }
+});
+
+test('rangeFiles lists both paths of a rename', () => {
+  const root = makeRepo({ 'a.md': 'same content\nline2\nline3\n' });
+  git(root, ['mv', 'a.md', 'b.md']);
+  git(root, ['commit', '-q', '-m', 'rename']);
+  const files = rangeFiles(root, 'HEAD~1..HEAD');
+  assert.ok(files.includes('a.md') && files.includes('b.md'), files.join(','));
+});
+
+test('fsio.writeText applies the requested mode on POSIX', { skip: process.platform === 'win32' }, () => {
+  const root = makeRepo({ 'a': '1' });
+  writeText(root, '.githooks/pre-commit', '#!/bin/sh\n', { mode: 0o755 });
+  assert.equal(statSync(join(root, '.githooks/pre-commit')).mode & 0o777, 0o755);
 });

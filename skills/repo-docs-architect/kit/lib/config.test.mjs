@@ -75,3 +75,14 @@ test('unknown keys are ignored with one stderr line each', () => {
   assert.equal(c.profile, 'lite');
   assert.equal(err, 'agent-docs: unknown config key lawSection\nagent-docs: unknown config key future\n');
 });
+
+test('inherited Object.prototype names are unknown keys, not config keys', () => {
+  let a, b;
+  const err = captureStderr(() => {
+    a = parseConfig('{"constructor":1}');
+    b = parseConfig('{"budget":{"toString":1}}');
+  });
+  assert.deepEqual(a, DEFAULT_CONFIG);
+  assert.deepEqual(b, DEFAULT_CONFIG);
+  assert.equal(err, 'agent-docs: unknown config key constructor\nagent-docs: unknown config key budget.toString\n');
+});

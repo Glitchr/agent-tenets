@@ -27,7 +27,8 @@ function put(root, rel, text) {
 
 /**
  * A temp git repo holding `files`, with a local identity. `commit` makes one commit; `husky` adds an
- * empty .husky/pre-commit and points core.hooksPath at .husky; `kit` installs every shipped kit file
+ * empty .husky/pre-commit and points core.hooksPath at .husky (a minimal stand-in for husky: a test
+ * needing husky 9 fidelity should set up .husky/_ itself); `kit` installs every shipped kit file
  * into .agents/kit/ plus a MANIFEST (VERSION is a shipped file).
  */
 export function makeRepo(files, { commit = true, husky = false, kit = false } = {}) {
