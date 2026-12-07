@@ -2,244 +2,353 @@
 name: repo-docs-architect
 description: >-
   Restructure or create a codebase's documentation as a navigable hub-and-spoke model: a lean
-  always-on agent-instructions hub (AGENTS.md or CLAUDE.md) linking to per-subsystem deep-dive docs
-  written from an audit of the real code, plus a project-structure doc and a "keep docs current" rule.
-  Use whenever the user wants to organize, restructure, consolidate, or create
-  project/architecture/onboarding docs — e.g. "our docs are outdated / a mess / spread out", "split
-  this giant AGENTS.md / CLAUDE.md", "document how this codebase works", "create architecture docs",
-  "make docs an LLM can navigate", "so I stop re-explaining the project every session", or "write a
-  CLAUDE.md/AGENTS.md". Trigger even without the words "hub-and-spoke" — any request to make a
-  codebase's docs accurate and navigable for humans and AI agents counts. NOT for: generating API
-  reference from a spec, fixing a docs-site build, adding docstrings/inline comments, explaining one
-  function, translating docs, or marketing content.
+  always-on agent-instructions hub (AGENTS.md) linking to per-subsystem deep-dive docs written from an
+  audit of the real code, plus a project-structure doc and a "keep docs current" rule, and keeps the
+  docs in shape with a checked-in kit (checks, git hooks, agent guards). Use whenever the user wants to
+  organize, restructure, consolidate, or create project/architecture/onboarding docs, e.g. "our docs
+  are outdated / a mess / spread out", "split this giant AGENTS.md / CLAUDE.md", "document how this
+  codebase works", "create architecture docs", "make docs an LLM can navigate", "so I stop
+  re-explaining the project every session", or "write a CLAUDE.md/AGENTS.md". Trigger even without the
+  words "hub-and-spoke": any request to make a codebase's docs accurate and navigable for humans and AI
+  agents counts. NOT for: generating API reference from a spec, fixing a docs-site build, adding
+  docstrings/inline comments, explaining one function, translating docs, or marketing content.
 ---
 
 # Repo Docs Architect
 
 Turn a project's docs into a **hub-and-spoke** system that stays accurate and is cheap for an LLM to
-navigate:
+navigate, then install a small kit in the repo that keeps it that way:
 
-- **The hub** — the always-loaded agent-instructions file. `AGENTS.md` by default, because Claude Code,
-  Codex, Antigravity and Cursor all read it natively; `CLAUDE.md` is the hub only when step 1 confirms
-  the team uses Claude Code and nothing else. It holds only the *strict, always-applicable laws* (stack,
-  conventions, security rules, git workflow) plus a **Domains index**: a table linking each subsystem to
-  its spoke.
-- **The spokes** — one deep-dive doc per subsystem in a docs directory (default `docs/architecture/`),
-  each written **from the actual code** and noting file paths so it's a jump-off point, not prose.
+- **The hub** is the always-loaded agent-instructions file, always `AGENTS.md`. Claude Code, Codex,
+  Antigravity and Cursor read it natively. It holds the *strict, always-applicable laws* as one-line
+  rules with links, plus a **Domains index**: a table linking each subsystem to its spoke.
+- **The spokes** are one deep-dive doc per subsystem in a docs directory (default `docs/architecture/`),
+  each written **from the actual code** and noting file paths, so it is a jump-off point, not prose.
+- **The kit** lives in `.agents/kit/`: a checker, git hooks and an in-loop guard that keep the hub inside
+  its budget, keep generated files in sync, and stop an agent from creating a `CLAUDE.md` or bypassing the
+  hooks. Day-to-day upkeep belongs to the kit. This skill does the restructures and the kit upgrades.
 
 **Why this shape.** A 900-line monolithic instructions file is loaded in full every session whether the
-task touches auth or billing — expensive context, and impossible for a human to navigate. Hub-and-spoke
-means an agent loads the laws + the *one* spoke it needs; a human gets a "how does X work" page to jump
-to. The constraint that pays off: spokes are written from the code, so they catch the drift that
-accumulates in hand-maintained prose.
+task touches auth or billing. With hub and spokes, an agent loads the laws plus the one spoke it needs.
+Spokes are written from the code, so they catch the drift that builds up in hand-maintained prose.
 
-This skill is **process, not a fixed template** — adapt the domain list, depth, and structure to the
-project. The full templates live in [references/templates.md](references/templates.md); read it when you
-reach the audit and writing phases.
+This skill is **process, not a fixed template**: adapt the domain list, depth and structure to the
+project. Templates are in [references/templates.md](references/templates.md); read it when you reach the
+audit, spoke, hub and install steps.
 
-**Match the structure to the project's size — the hub-and-spoke is a ceiling, not a default.** It pays
-off for a codebase with several distinct subsystems and a doc that's grown unwieldy. For a small,
-single-subsystem project (a tiny CLI, a one-purpose library, a few hundred lines), forcing a hub +
-`docs/architecture/` tree is *over-documentation* — it buries a handful of trivial modules under
-navigation scaffolding and makes the docs worse, not better. Scale the output down honestly:
+## Tiers
 
-- **One subsystem / very small** → a strong `README.md` (usage + how-it-works) and at most one
-  `ARCHITECTURE.md`. Do **not** create a hub file or a `docs/architecture/` directory just to follow the
-  pattern. Note in the README how docs would grow (a hub + spokes) *if* the project gains subsystems.
-- **A few subsystems** → a lean hub + a handful of spokes.
-- **Many subsystems / a large monolith doc** → the full hub-and-spoke with a project-structure doc.
+Match the structure to the project. Hub-and-spoke is a ceiling, not a default.
 
-When unsure, ask the user, or pick the lighter option — you can always grow docs later; over-built
-scaffolding is harder to walk back.
+| Tier | When | Output | Kit profile |
+|---|---|---|---|
+| Small | One subsystem, or a few hundred lines | A short `AGENTS.md` (under 100 lines: stack, run and test commands, the laws, links to the existing README and docs). No spokes, no `docs/architecture/`, no project-structure doc. Existing README and architecture docs stay as they are, apart from at most one link each. | `lite` |
+| Standard | Several distinct subsystems, or a doc that has grown unwieldy | Hub, spokes, project-structure doc | `full` |
+
+Ask the profile question with the tier's default as the recommendation (`lite` for small, `full` for
+standard) and let the owner override it. `lite` runs the checks K1-K4, K7, K9 and K10 from the
+`pre-commit` hook only. `full` runs K1-K10 and adds the `commit-msg` hook (a commit that removes a law line
+needs a `Rules-Changed:` trailer) and the `pre-push` hook (a spoke whose `covers:` files changed without
+it gets reported). The profile is an edit to `config.json` later, so choosing wrong is cheap.
+
+Steps 2 to 6 and 8 apply to the standard tier only. The small tier goes 0, 1, 7, 9, 10 (if the habit
+exists), 11, 13, 14.
+
+## Running the kit
+
+The kit is run **through the installed copy**: `node .agents/kit/agent-docs.mjs <command>`, with the
+working directory at the target repo's root. Never run `kit/agent-docs.mjs` from this skill's own
+directory: it acts on whatever repo contains the working directory, and it has once synced the wrong
+repo. The one script you run from the skill is the installer, `scripts/install-kit.mjs`, which takes the
+repo as an argument and then runs the installed copy itself.
+
+Commands: `sync` (write the generated files), `check [--staged] [--fix] [--hook] [--skill <skill>/kit]`,
+`commit-msg <msgfile>`, `stale [--strict]`, `version-notice`. Git hooks call them; you call `sync` and
+`check --skill`.
 
 ## Process
 
-### 0. Read the current state and assess honestly
+### 0. Read the current state, assess honestly, choose the mode
 
-Read the existing hub file(s) (`AGENTS.md`, `CLAUDE.md`, `README`, any `docs/`, `ROADMAP`/status files)
-and the git status/recent commits. Then **tell the user the truth about what's actually wrong** — don't
-just accept the framing. Common real diagnoses:
+Read the existing hub (`AGENTS.md`, `CLAUDE.md`), `README`, any `docs/`, `ROADMAP`/status files, and the
+git status and recent commits. Then tell the user what is actually wrong, before proposing structure.
+"Outdated" often means a monolith, not stale content; sometimes the docs are fine and the ask is
+over-scoped; sometimes nothing exists. Pick the entry mode:
 
-- "Outdated" often means *structurally* unwieldy (a monolith), not content-stale. Say so if that's the case.
-- Sometimes the docs are fine and the ask is over-scoped. Sometimes there are no docs at all and you're creating from scratch.
+- **New**: no hub yet. Run every step for the tier.
+- **Upgrade**: a hub and spokes exist. Skip the per-domain audit (steps 2 to 6). Run step 1 (inventory and
+  profile), place the existing hub rules on the ladder (step 7), install the kit (step 9), the memory
+  audit (step 13) and verification (step 14), which includes writing the upgrade report.
 
-Distinguishing these changes the work, so lead with the diagnosis before proposing structure.
+In upgrade mode, raise each of these flags you find and get the owner's approval for its disposition:
 
-### 1. Agree the structure (don't assume)
+1. **A project `CLAUDE.md`.** Its Claude-only content moves to `.claude/rules/claude.md` (inline text, no
+   `@` imports). Delete the file with owner approval, and only after `.claude/settings.json` excludes
+   every vendored directory that holds an `AGENTS.md` (the kit's `sync` writes that in step 9). Deleting it
+   first makes Claude load those vendored files natively.
+2. **`.agents/` git-excluded** (in `.git/info/exclude` or `.gitignore`) while agy files are to be
+   committed. Only after the other dispositions below are settled, replace every `.agents` line in
+   `.git/info/exclude` with the single line `.agents/memory`, with no trailing slash: git's trailing-slash
+   pattern never matches a symlink, and a personal memory link must stay untracked. Do this before step 9.
+3. **`.agents/rules/*.md` without a valid `trigger` frontmatter.** agy never loads these. Disposition: promote
+   the content onto the ladder (step 7), move it to the contributor's global agy rules, or delete it.
+4. **A rule file that points at paths existing on one machine only.** Same three dispositions.
+5. **A hub line that lets agents skip hooks "when explicitly asked"** (or any wording that allows
+   `--no-verify`, `HUSKY=0` or a `core.hooksPath` change). Rewrite it: agents never bypass the git hooks;
+   a bypass is run by the owner in their own terminal.
 
-Use the question tool to settle the decisions that shape everything downstream. Lead each with your
-recommendation and reasoning:
+Record each flag and its disposition for the upgrade report (step 14).
 
-- **Where the spokes live** and the hub's relationship to them (default: `docs/architecture/` + a lean hub; alternatives: flat `docs/`, or "reorganize the monolith in place" if they don't want new files).
-- **Granularity / the spoke list** — propose a concrete list and ask if it's right, coarser, or finer.
-- **What happens to status/backlog docs** (ROADMAP, CHANGELOG) — usually "leave alone, fix only factual drift".
-- **Verification depth** — deep per-domain code audit (recommended; matches "document what's true") vs. reorganize existing prose with spot-checks.
-- **Which AI coding tools the team uses** — REQUIRED, asked every time as a multi-select (Claude Code,
-  Codex CLI, Antigravity / `agy`, Cursor, GitHub Copilot, Gemini CLI, other). An existing `CLAUDE.md` or
-  `AGENTS.md` shows you one person's tool, not the team's. The answer decides the hub filename (step 7),
-  the per-tool wiring (step 8) and the per-tool load check (step 12), and it is recorded in the hub's
-  "Agent tooling" line so the next run knows which pointer files are deliberate.
+### 1. Agree the structure and the tools (don't assume)
+
+Use the question tool for the decisions that shape the rest. Lead each with your recommendation and why:
+
+- **The tier** (table above) and the **kit profile**, with the tier's default.
+- **Where the spokes live** (default `docs/architecture/` plus a lean hub; alternatives: flat `docs/`).
+- **Granularity**: propose a concrete spoke list and ask if it is right, coarser or finer.
+- **What happens to status and backlog docs** (ROADMAP, CHANGELOG): usually "leave alone, fix only
+  factual drift".
+- **Verification depth**: a deep per-domain code audit (recommended) or reorganizing the existing prose
+  with spot checks.
+- **Which repo-aware tools each contributor uses** (REQUIRED, asked every time, multi-select: Claude Code,
+  agy CLI, Antigravity IDE, Codex, Cursor, other). An existing `CLAUDE.md` or `AGENTS.md` shows one
+  person's tool, not the team's. If the owner does not know, use the **portable default**: the Claude and
+  agy adapters plus the agy and Codex budgets, which is `--tools claude-code,agy,codex`.
+
+Record the tool answer in the hub's "Agent tooling" line; it decides the budgets (step 7) and the
+`--tools` list (step 9). Cursor, Copilot and other tools get no pointer files: the line names them as
+unsupported. A person who pastes the rules into a chat app gets no tool support: say in one hub sentence
+that the rules apply only through a repo-aware agent.
 
 ### 2. Enumerate the domains
 
-Group by **"a subsystem someone actually works on,"** not by directory, and **derive the list from this
-project's actual domains** — not from a fixed menu. Fold tightly-coupled features into their parent (a
-sub-feature that's always edited alongside its pipeline belongs *in* that pipeline's doc, not a separate
-file). The right spokes depend entirely on what the project is:
-
-- a web app might split into auth, its core pipeline(s), billing, the API, admin, the data model;
-- a CLI into command dispatch, config, and the output/rendering path;
-- a library into its public API surface, internals, and extension points;
-- a data/ML pipeline into ingestion, transforms, training/serving, and storage;
-- a game into the loop, entity/state model, rendering, and assets.
-
-Whatever the stack (TypeScript, Python, Go, Rust, a monorepo, infra-as-code…), pick spokes a person
-would actually open as a unit, plus a **project-structure** "where does new code go" doc. Aim for the
-fewest spokes that still cleanly separate concerns.
+Group by "a subsystem someone actually works on", not by directory, and derive the list from this
+project, not from a menu. Fold tightly coupled features into their parent. A web app might split into
+auth, its core pipelines, billing, the API and the data model; a CLI into command dispatch, config and
+rendering; a library into its public API, internals and extension points. Aim for the fewest spokes that
+still separate concerns, plus a **project-structure** doc ("where does new code go").
 
 ### 3. Audit each domain from the real code
 
-For each domain, **read the actual source — routes, handlers, adapters, hooks, migrations, tests — not
-the old prose.** This is where drift gets caught and where most of the value is.
-
-- If you can dispatch parallel agents, send one read-only explore agent per domain (they run
-  concurrently and keep your own context clean). Use the audit-agent prompt in
-  [references/templates.md](references/templates.md): it asks each agent for public surface, data flow,
-  key files w/ paths, gotchas, **drift vs the old docs**, and open TODOs, and tells it to read code not prose.
-- If you can't dispatch agents (or they can't nest), do the audit inline, one domain at a time.
+Read the source (routes, handlers, adapters, hooks, migrations, tests), not the old prose. If you can
+dispatch parallel agents, send one read-only explore agent per domain with the audit-agent prompt in
+[references/templates.md](references/templates.md): it asks for public surface, data flow, key files with
+paths, gotchas, drift against the old docs, and open TODOs. If you can't, audit inline, one domain at a
+time.
 
 ### 4. Verify before you write
 
-Audits — especially several parallel ones — will disagree or assert things confidently wrong. **When two
-sources conflict, or a claim is load-bearing (a column name, an RPC's existence, which package is used),
-check it against the code yourself before it goes in a doc.** "Do not assume" is the whole point of
-writing from the code; a confidently-wrong doc is worse than none.
+Parallel audits disagree and assert things confidently wrong. When two sources conflict, or a claim is
+load-bearing (a column name, an RPC's existence, which package is used), check it against the code
+yourself before it goes in a doc. A confidently wrong doc is worse than none.
 
 ### 5. Write each spoke
 
-Use the spoke skeleton in [references/templates.md](references/templates.md). Keep them **tight and
-high-signal**: a one-line purpose + cross-links, a file/surface table with **paths**, the data flow in
-steps, gotchas, and a short **"Drift fixed vs old docs"** section recording what the old docs got wrong
-(this is the audit trail that justifies the rewrite and helps reconcile status docs later). Match the
-project's voice. Don't pad.
+Use the spoke skeleton in [references/templates.md](references/templates.md). Keep spokes tight: a
+one-line purpose with cross-links, a file table with paths, the data flow in steps, gotchas, and a short
+"Drift fixed vs old docs" section. Give each spoke `covers:` frontmatter listing the globs it documents;
+the `pre-push` staleness report and check K8 use it. Match the project's voice.
 
 ### 6. Write the project-structure doc
 
-A "where does a new file go?" reference: the directory tree, what each top-level dir holds, and a
-checklist mapping new-thing → location — using **whatever recurring units this project has** (a new
-module, command, endpoint, migration, test, package, model, etc.), not a fixed web-centric list. Note
-any intentional irregularities so nobody "fixes" them into inconsistency. This restores the layout
-convention that monolithic docs usually bury or drop.
+A "where does a new file go?" reference: the directory tree, what each top-level directory holds, and a
+checklist mapping each recurring unit this project has (module, command, endpoint, migration, test) to
+its location. Note intentional irregularities so nobody "fixes" them.
 
-### 7. Rewrite the hub
+### 7. Place the rules and write the hub
 
-Shrink it to the strict laws that apply to *every* task + the Domains index linking the spokes. **Keep
-high-stakes always-on rules inline** (whatever the project's are — security, data-safety, irreversible
-operations, "never do X") rather than only in a spoke — they must load every session — with a pointer to
-the spoke for depth. Everything that's only
-needed when touching a specific subsystem moves to that spoke. Target a hub a person can read in a couple
-minutes.
+Every rule you find (in an old hub, a `CLAUDE.md`, a rules file) gets a level on this ladder:
 
-**Size budget, measured in bytes and lines** (`wc -c`, `wc -l`): under 200 lines (Claude Code's
-guidance) and under 32 KiB including any nested `AGENTS.md` on the path (Codex's default
-`project_doc_max_bytes`; Codex silently drops whatever is past it). Long lines hide size, so a 110-line
-hub can be 24 KB. A hub inside both limits keeps its critical rules inline; don't evict always-on rules
-to hit a smaller number you made up.
+| Level | When (example) | Home | Hub law line |
+|---|---|---|---|
+| 0 Enforce | a test, lint rule or git hook could check it ("views need `security_invoker`") | a backlog item in `docs/agents/enforcement-backlog.md` (rule, proposed check, owner) | a **full law line until the check exists and runs automatically** (a committed git hook); then one line naming the check |
+| 1 Hub law | must-follow across the repo ("never expose internal errors") | hub law line plus a spoke explanation | is the law line |
+| 2 Directory rules | must-follow only when touching one directory tree ("PL/pgSQL traps under `supabase/`") | nested `<dir>/AGENTS.md` (step 8) | yes while the budget allows; see overflow |
+| 3 Spoke | how a subsystem works | `docs/architecture/<domain>.md` via a trigger-worded index row | no |
+| 4 Personal | status, preference, one person's workflow | personal memory | no |
 
-**The hub is self-contained.** Write every law in the hub itself. Codex and Antigravity don't resolve
-`@` imports, so a law that lives only in an imported file is invisible to them.
+**Law line format**: one imperative sentence, target 200 characters or fewer (the kit's check K6 fails
+above `lawLineMaxChars`, default 300, counted on the line with its link markdown), plus a link to the
+file and section heading that explain it. Put law lines as top-level bullets under the hub's law
+sections (for example "Critical rules"); step 9 records those headings in `config.json`.
 
-**Subsystem-only rules go to a spoke, reached through a Domains-index row worded as a trigger** (e.g.
-"Writing a migration or edge function under `supabase/` → read `docs/architecture/database.md` first").
-Never put a must-follow rule only in a nested `AGENTS.md`. Each tool loads nested files on a different
-trigger: Codex and Antigravity load only the directories between the repo root and the directory the
-session started in, and Claude Code loads one only when it Reads a file in that directory, not on Write.
-A rule placed only there goes missing when the session starts at the root, or when the agent creates a
-file without reading one first. Nested files are fine for context that is safe to miss.
+The hub carries the strict laws, the Domains index (standard tier), the "Agent tooling" line, the "keep
+docs current" law line (step 11) and the managed "Docs rules" block (skeleton in
+[references/templates.md](references/templates.md)). Keep high-stakes always-on rules inline as law
+lines (security, data safety, irreversible operations) rather than only in a spoke. The hub is
+self-contained: Codex and Antigravity do not resolve `@` imports, so a law that lives only in an imported
+file is invisible to them. Route subsystem-only explanations through a Domains-index row worded as a
+trigger ("Writing a migration or edge function under `supabase/` → read `docs/architecture/database.md`
+first").
 
-### 8. Wire up each tool the team uses
+**Budget**, measured with `wc -l` and `wc -c` on every run (the kit's check K1 measures the same):
 
-A hub only pays off if every agent loads it. Wire exactly the tools step 1 named: each one in the table
-gets its wiring, and a tool nobody uses gets no file. Skip this step for the "one subsystem / very small"
-tier, where there's no hub. Templates are in [references/templates.md](references/templates.md).
+- Under 200 lines, always.
+- With agy in the inventory: at most 23,900 bytes after expanding any `@[label](path)` includes (agy cuts
+  at 24,000), with a warning at 22,000.
+- With Codex in the inventory: the hub plus the directory `AGENTS.md` files on the path to each rules
+  directory stay under 32,768 bytes (Codex concatenates from the root to the launch directory).
+- The managed "Docs rules" block is about 780 bytes and counts.
 
-| Tool | Loads root `AGENTS.md` natively? | Wiring |
-| --- | --- | --- |
-| Claude Code | Yes (v2.1.277+), **only when no `CLAUDE.md` exists** in the working dir or above | `CLAUDE.md` whose first line is `@AGENTS.md` |
-| Codex CLI | Yes | none |
-| Antigravity / `agy` | Yes (1.20.3+), alongside `GEMINI.md` and `.agents/rules/` | none |
-| Cursor | Yes | none |
-| GitHub Copilot | Assume no | `.github/copilot-instructions.md` pointer |
-| Gemini CLI | No, reads `GEMINI.md` (individual plans sunset 2026-06-18 in favor of `agy`) | `GEMINI.md` with `@./AGENTS.md` |
+Long lines hide size: a 110-line hub can be 24 KB. Don't evict always-on rules to reach a smaller number
+you made up.
 
-**A `CLAUDE.md` that tells Claude to read `AGENTS.md` in prose breaks Claude Code.** The file's existence
-switches off Claude Code's native `AGENTS.md` load, and the prose only asks the model to open the hub,
-which it may skip. When the repo has one, replace the pointer sentence with the `@AGENTS.md` line and keep
-any Claude-only content below it. The import works on every Claude Code version and under every user's
-"Project instructions" setting, which can't be set per repo. When the hub *is* `CLAUDE.md` (a Claude-only
-team), there is no `AGENTS.md` and this paragraph doesn't apply.
+**Overflow**, when the hub exceeds the budget, in this order:
 
-Always add the **README callout** too (a one- or two-line blockquote near the top: "Contributors and AI
-agents: read `AGENTS.md` first"), because every human starts at the README.
+1. Rewrite over-long lines into law-line format and move the explanation to the spoke.
+2. Move level-2 law lines into their directory's `AGENTS.md` (step 8), starting with the directory that
+   has the most level-2 bytes in the hub. Record in the hub which directories carry their own rules.
+   State the accepted risk there: a Codex session launched at the root, an agy session whose hook failed,
+   a Claude session launched in a third directory, and a change made through a shell command may miss them.
+3. If level-1 lines alone still exceed the budget, stop and ask the owner which rules to demote.
 
-Write the step-1 answer into the hub's "Agent tooling" line (template in the hub skeleton). These pointer
-files are thin and reversible: never fold hub content into them, and if one already exists for another
-purpose, add the pointer line to it instead of overwriting it.
+Add the **README callout** too (a line or two near the top: "Contributors and AI agents: read `AGENTS.md`
+first"), because every human starts at the README. Never create `CLAUDE.md`, `GEMINI.md` or Copilot
+pointer files.
 
-### 9. Mirror the user's spec/plan review-loop habit into the hub, if they have one
+### 8. Directory rules files (level 2)
 
-Check the user's own global instructions (their personal `CLAUDE.md`/equivalent) for a standing rule
-about adversarially reviewing design specs or implementation plans before presenting them for approval
-(e.g. a named reviewer subagent run in `design`/`plan` mode until CLEARED). **Only act on this if that
-rule already exists for the user** — it's a personal workflow habit to mirror across their projects, not
-a default this skill imposes on someone who has no such habit.
+A level-2 rule lives in `<dir>/AGENTS.md`. Expect one to three per repo, only for directories whose rules
+a change there must follow. Open each with this text, with `<dir>` filled in:
 
-If it exists, add a short section to the hub naming the same workflow (which subagent/mode Claude Code
-uses, and what other tools do instead — a separate reviewer agent or a cold read-only pass), and point it
-at a new `docs/agents/plan-review.md`. Populate that file with **this repo's own mandatory checks** —
-distilled from the domain audits in steps 2–4, not generic boilerplate: the security/grants patterns,
-data-semantics landmines, external consumers, and deploy-safety concerns this specific codebase actually
-has. See the hub skeleton's optional review-loop section in
+> These rules apply to files under `<dir>/`. If you already created or changed a file here before seeing
+> them, re-check that change now.
+
+(Claude's path-scoped rules arrive after the Write that triggers them, so the file asks for a re-check.)
+Then write the rules as top-level bullets, each one sentence plus a link. Creating the tracked file is the
+whole declaration: step 9's `sync` generates the delivery for each tool. Nothing is generated when no
+directory file exists. Never put a directory file under a vendored directory.
+
+### 9. Install the kit
+
+1. `git add` every new directory `AGENTS.md` (`sync` plans from tracked and staged files).
+2. Install, from anywhere, naming the repo and the step-1 answers:
+
+   ```
+   node <skill>/scripts/install-kit.mjs <repo> --profile lite|full [--tools claude-code,agy,codex]
+   ```
+
+   `--tools` takes the step-1 inventory (the portable default is all three; leave out a tool nobody
+   uses). The installer copies the kit to `<repo>/.agents/kit/`, writes `config.json` (kit version,
+   profile, tools, the budgets and defaults from [references/templates.md](references/templates.md)), then
+   runs the installed `sync` and `check --skill`. It never refuses a dirty tree and prints the files it
+   changed and the migration steps for the version. Apply and report those steps. A non-zero exit means
+   `sync` or `check` has findings; each names its fix.
+3. In `<repo>/.agents/kit/config.json`, set `lawSections` to the headings of the hub's law sections that
+   you wrote in step 7. Without it, check K6 and the `commit-msg` hook see no law lines.
+4. From the repo root run `node .agents/kit/agent-docs.mjs check --skill <skill>/kit`. When it exits 0
+   with no K5 warning, set `referenceCheck` to `error` in `config.json` and run it again. K5 checks that
+   links, backticked paths and `name()` calls in the docs resolve; it stays at `warn` until then.
+5. Tell the owner two things you cannot do for them: a repo that uses `.githooks/` needs
+   `git config core.hooksPath .githooks` once per clone, and agy users need Node on PATH.
+6. Don't commit unless the owner asks.
+
+**Upgrade mode**: rerunning the installer replaces `.agents/kit/` and keeps an existing `config.json`
+(it updates only `kitVersion`), so `--profile` is ignored there. A profile change is an edit to
+`profile` in `config.json`, then `node .agents/kit/agent-docs.mjs sync`.
+
+`sync` owns these generated parts, so never hand-edit them: `.agents/hooks.json` entries under the
+reserved `agent-docs-*` keys, `.claude/rules/<dir>.md` adapters, the kit's keys in `.claude/settings.json`
+(the guard and version-notice hooks, and `claudeMdExcludes` for vendored directories), the hub's block
+between `<!-- agent-docs:begin -->` and `<!-- agent-docs:end -->`, `docs/agents/maintaining-agent-docs.md`,
+and one marked line in each git hook (husky's when the repo uses husky, else `.githooks/`). Change their
+sources (a directory `AGENTS.md`, `config.json`) and rerun `sync`.
+
+The per-tool delivery the kit generates (measured 2026-12-07 with Claude Code 2.1.337 and agy 1.5.25):
+
+| Tool | Hub | Directory rules |
+|---|---|---|
+| Claude Code | native `AGENTS.md`, with no project `CLAUDE.md` or `CLAUDE.local.md` (either one switches the native load off); Claude-only notes in `.claude/rules/claude.md`; `claudeMdExcludes: ["**/node_modules/**"]` plus any other vendored directory that holds an `AGENTS.md` | native load when Claude Reads a file there; plus a generated `.claude/rules/<dir with / as ->.md` with `paths: ["<dir>/**"]` and an `@../../<dir>/AGENTS.md` import, which fires on Write. On Read both fire, an accepted duplicate. A session launched outside `<dir>` imports it only with approval |
+| agy CLI | native `AGENTS.md` | a generated `.agents/hooks.json` entry that runs `node kit/nested-agents.mjs <dir>...`: it denies the first touch of a file under a listed directory, once per conversation, with the rules as the reason |
+| Antigravity IDE | assumed the same as agy | assumed the same; the per-contributor canary confirms it |
+| Codex | native `AGENTS.md` | native, when launched inside `<dir>` |
+| Cursor, Copilot | none: the hub's "Agent tooling" line names them as unsupported | none |
+
+Not used: the `.agents/rules` glob rules, `model_decision` rules as the only delivery, `@` imports in the
+hub, `GEMINI.md` (Gemini CLI's individual plans ended 2026-06-18), `.github/copilot-instructions.md`.
+Re-run the canary lab monthly or whenever a manual canary fails, and update this table.
+
+### 10. Mirror the user's spec and plan review-loop habit, if they have one
+
+Check the user's own global instructions for a standing rule about adversarially reviewing design specs or
+implementation plans before presenting them for approval (a named reviewer subagent in `design`/`plan`
+mode until CLEARED). **Only act on this if the rule already exists for the user**; it is a personal habit
+to mirror, not a default to impose. If it exists, add a short hub section naming the same workflow (which
+subagent and mode Claude Code uses, and what other tools do instead: a separate reviewer agent or a cold
+read-only pass) and point it at a new `docs/agents/plan-review.md` holding this repo's own mandatory
+checks, distilled from the step 2 to 4 audits (the security and grants patterns, data-semantics
+landmines, external consumers and deploy-safety concerns this codebase has). Templates:
 [references/templates.md](references/templates.md).
 
-### 10. Add a "keep docs current" rule to the hub
+### 11. The "keep docs current" law line
 
-So the structure doesn't rot, add a short rule near the git/workflow section: after committing/pushing,
-update the matching spoke (subsystem behavior changed), the hub (a strict law / new subsystem changed),
-or the status doc (feature shipped) — *if the change merits it*, with judgment, not ceremony. A new
-subsystem gets a new spoke **and** a Domains-index row.
+Add one law line to the hub, in a law section, linking the kit's generated doc:
 
-### 11. Fix only clear factual drift in status/backlog docs
+> After a change, update the docs it affects in the same branch; see [how to maintain these docs](docs/agents/maintaining-agent-docs.md#keep-docs-current).
 
-If the user said leave ROADMAP/status alone, touch it only for unambiguous, verified drift (an item
-marked incomplete that actually shipped). Don't restructure it. Record the messier drift in the spokes'
-"Drift fixed" sections instead.
+`sync` writes that doc in step 9, so the link resolves once the kit is installed. It states what to update
+when: a subsystem's behavior changed (its spoke), a strict law or new subsystem (the hub, plus a spoke and
+an index row for a new subsystem), a feature shipped (the status doc), judged by whether the change
+merits it.
 
-### 12. Verify and hand off
+### 12. Fix only clear factual drift in status and backlog docs
 
-Confirm every hub→spoke link resolves, cross-links between spokes are valid filenames, each pointer file
-from step 8 names the hub's actual filename, the hub meets the step-7 size budget (`wc -c`, `wc -l`), and
-— if step 9 applied — `docs/agents/plan-review.md` exists and the hub links to it.
+If the user said to leave ROADMAP or status docs alone, touch them only for unambiguous, verified drift
+(an item marked incomplete that shipped). Record the messier drift in the spokes' "Drift fixed" sections.
 
-Then hand the user a **canary load check** to run in each tool from step 1, since you can only observe
-your own session. Put temporary lines such as `Canary 1 of 3: PELICAN-4417` near the top, middle and end
-of the hub, each with a random code word, and give them this prompt for a fresh session at the repo root:
-"Without opening, reading, or searching any file, list verbatim every line in your loaded instructions
-that begins with 'Canary'. If there are none, say 'none'." The last code a tool recites shows where it
-truncates; "none" means it doesn't load the hub. A tool that opens a file while answering doesn't count,
-so re-ask it. Remove the canaries afterward.
+### 13. Personal-memory audit (New and Upgrade)
 
-Don't commit unless the user asks — show the diff/summary and offer a single `docs:` commit.
+If the owner names personal memory locations for the repo (for example
+`~/.claude/projects/<mangled-path>/memory/` or a git-excluded `.agents/memory`), list its durable
+lessons and place each on the ladder. Present them in batches of about 20 for approval (one approval pass
+per batch), and mark each promoted item in memory with its repo location. Status items and one person's
+preferences stay in memory. Write only inside the repo and the named memory path.
+
+### 14. Verify and hand off
+
+1. **Static.** From the repo root, `node .agents/kit/agent-docs.mjs check --skill <skill>/kit` exits 0,
+   and `wc -l` and `wc -c` on the hub meet the step 7 budget. This is the same code the repo's pre-commit
+   hook runs. `--skill` also compares the kit files with this skill's release manifest and fails when a
+   kit or adapter file is git-excluded. Also confirm each hub link resolves, and, if step 10 applied, that
+   `docs/agents/plan-review.md` exists and the hub links it.
+2. **Canary lab.** `<skill>/scripts/canary-lab.sh <repo> <lab-root>` copies only the instruction files
+   (root and nested `AGENTS.md`, `.claude/rules`, `.agents/`) and a generated `.claude/settings.json` into
+   a lab root, inserts random canary codes at the hub's first, middle and last lines and in each
+   directory file, and runs each installed CLI (`claude`, `agy`, `codex` if present) from the root, from
+   each rules directory and from one other subdirectory. Expected: the hub loads in every run, and
+   directory rules load from the root and from inside their directory; Claude is expected to miss them from
+   a third directory (the accepted risk in step 7). A FAIL is a finding: add a launch-directory sentence
+   for that tool to the hub, and update the per-tool table. Run only the scoped modes the script uses;
+   never a permission-bypass flag.
+3. **Per-contributor canary.** After rollout each contributor runs this once per tool on their own machine
+   (versions, settings and global rules differ), against temporary lines such as `Canary 1 of 3:
+   PELICAN-4417` placed near the top, middle and end of the hub, in a fresh session at the repo root:
+   "Without opening, reading, or searching any file, list verbatim every line in your loaded instructions
+   that begins with 'Canary'. If there are none, say 'none'." The last code recited shows where the tool
+   truncates; "none" means it doesn't load the hub. A tool that opens a file while answering doesn't count,
+   so re-ask. Remove the canaries afterward (check K7 fails a commit that keeps one).
+4. **Upgrade report.** In upgrade mode, write `docs/agents/upgrade-report.md`: the hub's budget (lines and
+   bytes) before and after, each flag raised in step 0 with its disposition, the ladder placement of each
+   existing rule, and each memory item placed or left.
+5. Show the diff and a summary, and offer a single `docs:` commit. Don't commit unless asked.
+
+## Upkeep
+
+After setup, the repo's kit does the upkeep: `pre-commit` runs `check --staged --fix`, the guard blocks an
+agent's `CLAUDE.md`, over-budget hub edits, edits to generated parts and hook bypasses, and `full` adds
+the `commit-msg` and `pre-push` checks. `docs/agents/maintaining-agent-docs.md` in the repo explains each
+check and its fix. This skill comes back for restructures, for a per-domain audit when the repo grows, and
+to upgrade the kit: rerun `install-kit.mjs`, apply the migration steps it prints, and rerun step 14.
 
 ## Principles
 
 - **Write from the code, not from memory or old prose.** Cite file paths. The doc's job is to be true.
 - **Verify conflicting or load-bearing claims yourself** before they ship.
-- **The hub is for laws; spokes are for "how it works."** Don't duplicate; link.
-- **Spokes are jump-off points** — every claim should point at where in the code it lives.
-- **Be honest about the premise.** Diagnose the real problem before proposing a fix; push back on over- or under-scoping.
-- **Granularity = a unit a person would open.** Group by subsystem; fold coupled features together.
-- **Right-size, don't over-build.** Scale docs to the project; a tiny single-subsystem repo gets a README (+ maybe one ARCHITECTURE.md), not a forced hub + spoke tree.
-- **Don't over-touch status docs**, and **don't auto-commit** — surface the work, let the user decide.
-- **A hub only works if every tool the team uses loads it.** Ask which tools those are, wire each one
-  (step 8), add the README callout, and prove the load with a canary check rather than assuming.
+- **The hub is for laws; spokes are for "how it works".** Don't duplicate; link.
+- **A rule has one home on the ladder.** Check it for a test or hook first, and keep a full law line until
+  the check runs on its own.
+- **Be honest about the premise.** Diagnose the real problem before proposing a fix.
+- **Right-size.** A small project gets a short `AGENTS.md` and the `lite` kit, not a spoke tree.
+- **Prove the load.** A hub only works if every tool the team uses loads it; run the canary lab and the
+  per-contributor canary rather than assuming.
+- **Don't over-touch status docs, and don't auto-commit.** Surface the work and let the owner decide.
