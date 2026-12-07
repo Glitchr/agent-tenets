@@ -23,4 +23,4 @@ npx skills check       # check for newer versions
 
 ## Versions
 
-Releases are `vX.Y.Z` tags with a GitHub release, cut from `main` by CI from conventional commits. The tag versions the collection of skills; `kit/VERSION` versions the kit a skill installs, separately.
+Releases are `vX.Y.Z` tags with a GitHub release, cut from `main` by CI from conventional commits. The collection stays on 0.x until the kit has run on real repos. The tag versions the collection of skills; `kit/VERSION` versions the kit a skill installs, separately.
