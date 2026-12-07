@@ -3,8 +3,8 @@ import { cleanup, makeRepo } from '../testkit.mjs';
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { writeFileSync, mkdirSync, statSync, existsSync, mkdtempSync, rmSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { writeFileSync, mkdirSync, statSync, existsSync, mkdtempSync, rmSync, readFileSync, realpathSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
@@ -23,9 +23,23 @@ test('git() throws on a non-zero exit and honours input', () => {
   assert.match(git(root, ['hash-object', '--stdin'], { input: 'hello\n' }), /^[0-9a-f]{40}\n?$/);
 });
 
+// GitHub's Windows runner keeps temp under the 8.3 name C:\Users\RUNNER~1, while git reports the long
+// name, so compare real paths: realpathSync.native expands short names; a plain string compare fails
+// there and nowhere else.
+const norm = (p) => realpathSync.native(p).replace(/\\/g, '/').toLowerCase();
+
 test('repoRoot resolves from a subdirectory', () => {
   const root = makeRepo({ 'sub/a.txt': 'a' });
-  assert.equal(repoRoot(join(root, 'sub')).replace(/\\/g, '/').toLowerCase(), root.replace(/\\/g, '/').toLowerCase());
+  assert.equal(norm(repoRoot(join(root, 'sub'))), norm(root));
+});
+
+const shortPath = (p) => spawnSync('powershell', ['-NoProfile', '-Command',
+  `(New-Object -ComObject Scripting.FileSystemObject).GetFolder('${p}').ShortPath`], { encoding: 'utf8' }).stdout.trim();
+test('repoRoot resolves a repo reached through an 8.3 short path', { skip: process.platform !== 'win32' && 'Windows only' }, (t) => {
+  const root = makeRepo({ 'a-long-directory-name/a.txt': 'a' });
+  const short = shortPath(join(root, 'a-long-directory-name'));
+  if (!short.includes('~')) return t.skip('this volume generates no 8.3 names');
+  assert.equal(norm(repoRoot(short)), norm(dirname(short)));
 });
 
 test('trackedFiles and treeFiles keep spaces and non-ASCII paths exact', () => {
