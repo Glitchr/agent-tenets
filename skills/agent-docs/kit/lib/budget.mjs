@@ -13,7 +13,7 @@ export function expandIncludes(hubText, readRel) {
 
 const k1 = (level, message, fix) => ({ id: 'K1', level, message, fix });
 
-/** Budget findings for the hub and, with codex, each root-to-rules-dir chain. */
+/** Budget findings for the hub and, with codex, the hub alone and each root-to-rules-dir chain. */
 export function budgetFindings({ hubText, readRel, dirChains, config }) {
   const { maxLines, maxBytes, warnBytes, codexChainBytes } = config.budget;
   const out = [];
@@ -34,11 +34,14 @@ export function budgetFindings({ hubText, readRel, dirChains, config }) {
   }
   if (config.tools.includes('codex')) {
     const hubBytes = bytes(hubText);
-    for (const { dir, texts } of dirChains) {
+    // The hub alone is a chain too (codex loads it for every directory), so it is measured even with no rules dirs.
+    for (const { dir, texts } of [...dirChains, { dir: null, texts: [] }]) {
       const total = texts.reduce((sum, t) => sum + bytes(t), hubBytes);
       if (total >= codexChainBytes) {
-        out.push(k1('error', `the AGENTS.md chain for ${dir} is ${total} bytes; codex needs under ${codexChainBytes}.`,
-          `shrink AGENTS.md or the AGENTS.md files under ${dir}`));
+        out.push(k1('error', dir === null
+          ? `AGENTS.md at the repo root is ${total} bytes; codex needs under ${codexChainBytes}.`
+          : `the AGENTS.md chain for ${dir} is ${total} bytes; codex needs under ${codexChainBytes}.`,
+        dir === null ? 'shrink AGENTS.md: move detail into a spoke doc' : `shrink AGENTS.md or the AGENTS.md files under ${dir}`));
       }
     }
   }

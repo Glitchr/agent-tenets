@@ -74,3 +74,14 @@ test('gitHookLines wraps each command in the one-line guard', () => {
   assert.ok(full['pre-push'].includes('node .agents/kit/agent-docs.mjs stale --hook || exit $?;'));
   assert.equal(lite['pre-commit'], full['pre-commit']);
 });
+
+test('maintainingDoc: the lite text names only what lite runs and ships', () => {
+  const lite = maintainingDoc({ version: '2.0.0', profile: 'lite' });
+  const full = maintainingDoc({ version: '2.0.0', profile: 'full' });
+  assert.doesNotMatch(lite, /spoke|K5|K6|K8|enforcement-backlog|docs\/architecture/);
+  assert.doesNotMatch(lite, /\{\{/);
+  for (const k of ['K1', 'K2', 'K3', 'K4', 'K7', 'K9', 'K10']) assert.match(lite, new RegExp(`- ${k} `), k);
+  for (const k of ['K5', 'K6', 'K8']) assert.match(full, new RegExp(`- ${k} `), k);
+  assert.match(full, /\n\n## Trailers\n/);
+  assert.match(full, /enforcement-backlog/);
+});

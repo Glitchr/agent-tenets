@@ -40,3 +40,12 @@ test('a junction or dir symlink at the target path is refused too (covers Window
   assert.throws(() => remove(root, 'gen'), /symlink/);
   assert.equal(readFileSync(join(outside, 'keep.txt'), 'utf8'), 'keep');
 });
+
+test('writeText refuses a dangling symlinked parent and creates nothing behind it', (t) => {
+  const root = tmp();
+  const outside = join(tmp(), 'not-there-yet');
+  if (!symlinkable(outside, join(root, 'dangling'), 'dir')) return t.skip('symlink creation not permitted');
+  assert.equal(existsSync(join(root, 'dangling')), false, 'the link must dangle');
+  assert.throws(() => writeText(root, 'dangling/sub/file.md', 'x'), (e) => e instanceof SyncError && /symlink/.test(e.message));
+  assert.equal(existsSync(outside), false);
+});

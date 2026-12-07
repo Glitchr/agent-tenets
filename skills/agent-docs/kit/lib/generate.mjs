@@ -46,10 +46,13 @@ export function applyManagedBlock(hubText, block) {
   return hubText.slice(0, start) + block.replace(/\n$/, '') + hubText.slice(stop + END.length);
 }
 
-/** Render `templates/maintaining-agent-docs.md`; `{{#full}}...{{/full}}` sections are kept only for `full`. */
+/** Render `templates/maintaining-agent-docs.md`; `{{#full}}...{{/full}}` sections are kept only for `full`, `{{#lite}}...{{/lite}}` only for `lite`. */
 export function maintainingDoc({ version, profile }) {
   let t = readFileSync(DOC_TEMPLATE, 'utf8').replace(/\r\n?/g, '\n');
-  t = t.replace(/\{\{#full\}\}\n?([\s\S]*?)\{\{\/full\}\}\n?/g, profile === 'full' ? '$1' : '');
+  for (const name of ['full', 'lite']) {
+    const section = new RegExp(`\\{\\{#${name}\\}\\}\\n?([\\s\\S]*?)\\{\\{/${name}\\}\\}\\n?`, 'g');
+    t = t.replace(section, profile === name ? '$1' : '');
+  }
   return t.replaceAll('{{VERSION}}', version).replaceAll('{{PROFILE}}', profile);
 }
 

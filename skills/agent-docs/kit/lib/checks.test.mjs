@@ -237,3 +237,15 @@ test('K5 staged: sources are read in one batch, and the findings match the worki
   put(root, 'src/x.ts', 'nothing\n');
   assert.deepEqual(runChecks(ctx, { profile: 'full' }).filter((x) => x.id === 'K5'), working);
 });
+
+test('K6 warns once per law section that holds no `- ` bullets (a hub written with `*` bullets loses its protection)', () => {
+  const star = '# Hub\n\n## Domains index\n\n| Area | Doc |\n| --- | --- |\n| A | [a](docs/architecture/a.md) |\n\n## Laws\n\n* Do the thing, see [a](docs/architecture/a.md).\n';
+  const root = synced({ 'AGENTS.md': star });
+  const f = run(root).filter((x) => x.id === 'K6');
+  assert.equal(f.length, 1, JSON.stringify(f));
+  assert.equal(f[0].level, 'warn');
+  assert.match(f[0].message, /Laws/);
+  assert.match(f[0].fix, /- /);
+  assert.deepEqual(run(synced()).filter((x) => x.id === 'K6'), []);
+  assert.deepEqual(run(root, cfgFor({ lawSections: ['Nope'] })).filter((x) => x.id === 'K6'), [], 'no such section: nothing to warn about');
+});

@@ -54,3 +54,13 @@ export function removedLaws(before, after) {
 export function removedLawsMerge(p1, p2, result) {
   return [...p1].filter((l) => p2.has(l) && !result.has(l));
 }
+
+/** Configured law-section names that match a hub heading but hold no top-level `- ` bullet. */
+export function emptyLawSections({ hubText, config }) {
+  const heads = sections(normalizeEol(hubText)).map((s) => stripNumber(s.heading));
+  return config.lawSections.filter((name) => {
+    const w = name.trim().toLowerCase();
+    return w !== '' && heads.some((h) => h.startsWith(w))
+      && lawLines({ hubText, dirFiles: {}, config: { lawSections: [name] } }).size === 0;
+  });
+}

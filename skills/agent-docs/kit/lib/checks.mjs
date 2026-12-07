@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs';
 import { posix } from 'node:path';
 import { normalizeEol, sections, frontmatter } from './text.mjs';
 import { budgetFindings } from './budget.mjs';
-import { lawLines } from './laws.mjs';
+import { lawLines, emptyLawSections } from './laws.mjs';
 import { referenceFindings, markdownLinks, linkPath } from './refs.mjs';
 import { directoryRules, isVendored, adapterName } from './discover.mjs';
 import { planSync } from './sync.mjs';
@@ -91,6 +91,10 @@ function k5(ctx, hub, dirFiles, codeText) {
 function k6(ctx, hub, dirFiles) {
   const { config } = ctx;
   const out = [];
+  for (const name of emptyLawSections({ hubText: withoutBlock(hub ?? ''), config })) {
+    out.push(f('K6', 'warn', `the "${name}" section of AGENTS.md has no top-level "- " bullets, so none of its rules are checked or protected`,
+      'write each rule as a top-level `- ` bullet (not `*` or `+`)'));
+  }
   for (const law of lawLines({ hubText: withoutBlock(hub ?? ''), dirFiles, config })) {
     const n = codePoints(law);
     if (n > config.lawLineMaxChars) {

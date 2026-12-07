@@ -80,3 +80,13 @@ test('codex chain is ignored without codex in tools', () => {
   const dirChains = [{ dir: 'supabase/', texts: [sized(40000)] }];
   assert.deepEqual(run('a\n', ['claude-code'], { dirChains }), []);
 });
+
+test('codex: the hub alone is measured, with no directory rules at all', () => {
+  const f = run(sized(32768), ['claude-code', 'codex']);
+  assert.equal(f.length, 1);
+  assert.equal(f[0].id, 'K1');
+  assert.equal(f[0].level, 'error');
+  assert.match(f[0].message, /repo root/);
+  assert.deepEqual(run(sized(32767), ['claude-code', 'codex']), []);
+  assert.deepEqual(run(sized(32768), ['claude-code']), []);
+});

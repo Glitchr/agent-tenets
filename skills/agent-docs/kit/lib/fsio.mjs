@@ -23,9 +23,22 @@ function assertInside(root, rel) {
     if (e instanceof SyncError) throw e;
     if (e.code !== 'ENOENT' && e.code !== 'ENOTDIR') throw e;
   }
+  // Walk up to the nearest existing ancestor with lstat: existsSync follows links, so it skips a dangling
+  // symlink and mkdir would then create the directories behind it.
   let parent = dirname(abs);
-  while (!existsSync(parent) && dirname(parent) !== parent) parent = dirname(parent);
-  const out = relative(realpathSync(root), realpathSync(parent));
+  for (;;) {
+    try { lstatSync(parent); break; } catch (e) {
+      if (e.code !== 'ENOENT' && e.code !== 'ENOTDIR') throw e;
+    }
+    if (dirname(parent) === parent) break;
+    parent = dirname(parent);
+  }
+  let real;
+  try { real = realpathSync(parent); } catch (e) {
+    if (e.code === 'ENOENT') throw refuse(); // a dangling symlink: its target cannot be checked
+    throw e;
+  }
+  const out = relative(realpathSync(root), real);
   if (out === '..' || out.startsWith('..\\') || out.startsWith('../') || isAbsolute(out)) throw refuse();
 }
 
