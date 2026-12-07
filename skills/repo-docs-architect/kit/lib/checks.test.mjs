@@ -184,3 +184,32 @@ test('S1 flags an ignored kit path, only with a skill dir', () => {
   const clean = synced();
   assert.deepEqual(run(clean, cfgFor(), { profile: 'full', skillKitDir: sd }).filter((x) => x.id === 'S1'), []);
 });
+
+test('K9 rejects a VERSION that is not a release number, before building any path', () => {
+  const root = synced();
+  const sd = skillDir();
+  writeFileSync(join(sd, 'manifests', '2.0.0'), manifestText(KIT));
+  put(root, '.agents/kit/VERSION', '../../x\n');
+  const f = run(root, cfgFor(), { profile: 'full', skillKitDir: sd }).filter((x) => x.id === 'K9');
+  assert.equal(f.length, 1);
+  assert.match(f[0].message, /invalid kit version "\.\.\/\.\.\/x"/);
+  assert.match(f[0].fix, /\.agents\/kit\/VERSION/);
+});
+
+test('K9 passes for VERSION 2.0.0 with a valid manifest', () => {
+  const root = synced();
+  const sd = skillDir();
+  writeFileSync(join(sd, 'manifests', '2.0.0'), manifestText(KIT));
+  assert.deepEqual(run(root, cfgFor(), { profile: 'full', skillKitDir: sd }).filter((x) => x.id === 'K9'), []);
+});
+
+test('K9 errors on an empty or garbage manifest', () => {
+  const root = synced();
+  const sd = skillDir();
+  writeFileSync(join(sd, 'manifests', '2.0.0'), 'garbage\n');
+  assert.equal(run(root, cfgFor(), { profile: 'full', skillKitDir: sd }).filter((x) => x.id === 'K9').length, 1);
+  put(root, '.agents/kit/MANIFEST', '');
+  const f = run(root).filter((x) => x.id === 'K9');
+  assert.equal(f.length, 1);
+  assert.match(f[0].message, /no entries/);
+});

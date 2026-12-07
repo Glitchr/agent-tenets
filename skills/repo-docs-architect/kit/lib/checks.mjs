@@ -1,6 +1,7 @@
 // The checks K1-K10 and S1. `runChecks` is pure apart from reads: the caller supplies the tracked
 // paths and a reader, so the same code checks the working tree, the index and a skill install.
 import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { posix } from 'node:path';
 import { normalizeEol, sections, frontmatter } from './text.mjs';
 import { budgetFindings } from './budget.mjs';
@@ -141,10 +142,15 @@ function k8(ctx, hub) {
 }
 
 const sha = (text) => createHash('sha256').update(normalizeEol(text)).digest('hex');
+const VERSION_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?$/;
 
 function k9(ctx, skillKitDir) {
   const { read, config } = ctx;
   const version = (read(`${KIT}/VERSION`) ?? config.kitVersion).trim();
+  // The version names a file in the skill, so it is validated before it is used to build a path.
+  if (!VERSION_RE.test(version)) {
+    return [f('K9', 'error', `invalid kit version "${version}"`, 'restore .agents/kit/VERSION from the kit release')];
+  }
   let manifest;
   let source;
   let fix;
@@ -160,18 +166,24 @@ function k9(ctx, skillKitDir) {
     if (manifest === null) return [f('K9', 'error', `${KIT}/MANIFEST is missing`, 'rerun the skill\'s upgrade to restore it')];
   }
   const bad = [];
+  let entries = 0;
   for (const line of normalizeEol(manifest).split('\n')) {
     const m = /^([0-9a-f]{64}) {2}(.+)$/.exec(line);
     if (!m) continue;
+    entries++;
     const text = read(`${KIT}/${m[2]}`);
     if (text === null || sha(text) !== m[1]) bad.push(m[2]);
   }
+  if (entries === 0) return [f('K9', 'error', `${source} has no entries`, fix)];
   return bad.length ? [f('K9', 'error', `kit files differ from ${source}: ${bad.join(', ')}`, fix)] : [];
 }
 
 function s1(ctx, skillKitDir, dirs) {
   const { root, config } = ctx;
-  const claude = config.tools.includes('claude-code');
+  if (!existsSync(skillKitDir)) {
+    return [f('S1', 'error', `skill kit dir not found: ${skillKitDir}`, 'pass --skill the skill\'s kit directory')];
+  }
+  const claude =config.tools.includes('claude-code');
   const paths = [...shippedFiles(skillKitDir).map((p) => `${KIT}/${p}`), `${KIT}/MANIFEST`, CONFIG,
     'docs/agents/maintaining-agent-docs.md'];
   if (config.tools.includes('agy')) paths.push('.agents/hooks.json');

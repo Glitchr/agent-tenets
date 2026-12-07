@@ -166,3 +166,12 @@ test('an unknown command exits 2 with usage', () => {
   assert.equal(r.code, 2);
   assert.match(r.err, /usage/i);
 });
+
+test('check --skill with a missing dir reports K9 and S1, with no stack trace', () => {
+  const root = fresh();
+  const r = cli(root, 'check', '--skill', join(root, 'nowhere'));
+  assert.equal(r.code, 1);
+  assert.match(r.out, /K9 error: unknown kit release/);
+  assert.match(r.out, /S1 error: skill kit dir not found: /);
+  assert.doesNotMatch(r.err, /at .*\(|ENOENT/);
+});
