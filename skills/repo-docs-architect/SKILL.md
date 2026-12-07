@@ -102,7 +102,7 @@ In upgrade mode, raise each of these flags you find and get the owner's approval
 
 Record each flag and its disposition for the upgrade report (step 14).
 
-If the tool refuses a write under `.claude/` or `.git/` (a headless run treats these paths as sensitive), do not work around it. List the exact pending write in `docs/agents/upgrade-report.md` (the path plus the lines to add or remove) and tell the owner.
+If the tool refuses a write under `.claude/` or `.git/` (a headless run treats these paths as sensitive), do not work around it. List the exact pending write in `docs/agents/upgrade-report.md` (the path plus the exact text of each line to add or remove, not a reference to it) and tell the owner.
 
 ### 1. Agree the structure and the tools (don't assume)
 
@@ -175,7 +175,9 @@ Every rule you find (in an old hub, a `CLAUDE.md`, a rules file) gets a level on
 **Law line format**: one imperative sentence, target 200 characters or fewer (the kit's check K6 fails
 above `lawLineMaxChars`, default 300, counted on the line with its link markdown), plus a link to the
 file and section heading that explain it. Put law lines as top-level bullets under the hub's law
-sections (for example "Critical rules"); step 9 records those headings in `config.json`.
+sections (for example "Critical rules"); step 9 records those headings in `config.json`. When you move or
+shorten a rule, keep any identifier it carries, such as an ID tag or a ticket reference, with the rule
+wherever it goes.
 
 The hub carries the strict laws, the Domains index (standard tier), the "Agent tooling" line, the "keep
 docs current" law line (step 11: add it now; its link resolves after step 9) and the managed "Docs rules" block (skeleton in
@@ -310,7 +312,7 @@ If the owner names personal memory locations for the repo (for example
 `~/.claude/projects/<mangled-path>/memory/` or a git-excluded `.agents/memory`), list its durable
 lessons and place each on the ladder. Present them in batches of about 20 for approval (one approval pass
 per batch), and mark each promoted item in memory with its repo location. Status items and one person's
-preferences stay in memory. Write only inside the repo and the named memory path.
+preferences stay in memory, and so does any item you don't promote: leave those untouched. Write only inside the repo and the named memory path.
 
 ### 14. Verify and hand off
 
