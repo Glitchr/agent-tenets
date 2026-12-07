@@ -190,3 +190,18 @@ test('fsio.writeText applies the requested mode on POSIX', { skip: process.platf
   writeText(root, '.githooks/pre-commit', '#!/bin/sh\n', { mode: 0o755 });
   assert.equal(statSync(join(root, '.githooks/pre-commit')).mode & 0o777, 0o755);
 });
+
+test('rangeFiles diffs from the merge-base: upstream-only changes are not listed', () => {
+  const root = makeRepo({ 'a.md': '1' });
+  const main = git(root, ['rev-parse', '--abbrev-ref', 'HEAD']).trim();
+  git(root, ['branch', 'base']);
+  git(root, ['checkout', '-q', 'base']);
+  writeFileSync(join(root, 'up.md'), 'u');
+  git(root, ['add', '-A']);
+  git(root, ['commit', '-q', '-m', 'upstream']);
+  git(root, ['checkout', '-q', main]);
+  writeFileSync(join(root, 'mine.md'), 'm');
+  git(root, ['add', '-A']);
+  git(root, ['commit', '-q', '-m', 'mine']);
+  assert.deepEqual(rangeFiles(root, 'base..HEAD'), ['mine.md']);
+});

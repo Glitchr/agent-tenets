@@ -400,3 +400,71 @@ test('version-notice: prints nothing and exits 0 outside a repo', () => {
   assert.equal(r.code, 0);
   assert.equal(r.out, '');
 });
+
+// ---- fix round 1 ----
+test('commit-msg: a SyncError in the HEAD tree (bad directory name) warns and does not block the fixing commit', () => {
+  const root = lawRepo({ 'Foo Bar/AGENTS.md': `# D\n\n${LAW_B}\n` });
+  mkdirSync(join(root, 'foo-bar'), { recursive: true });
+  git(root, ['mv', 'Foo Bar/AGENTS.md', 'foo-bar/AGENTS.md']);
+  const r = commitMsg(root, 'rename dir\n');
+  assert.equal(r.code, 0, r.all);
+  assert.match(r.err, /HEAD/);
+});
+
+test('commit-msg: a reworded law counts as a removal', () => {
+  const root = lawRepo();
+  put(root, 'AGENTS.md', lawHub(LAW_A, '- Never do B any more, see [b](docs/b.md).'));
+  git(root, ['add', '-A']);
+  const r = commitMsg(root, 'reword\n');
+  assert.equal(r.code, 1);
+  assert.match(r.all, /Never do B, see/);
+});
+
+test('commit-msg: an empty Rules-Changed value is not a trailer', () => {
+  const root = lawRepo();
+  put(root, 'AGENTS.md', lawHub(LAW_A));
+  git(root, ['add', '-A']);
+  assert.equal(commitMsg(root, 'drop b\n\nRules-Changed:\n').code, 1);
+  assert.equal(commitMsg(root, 'drop b\n\nRules-Changed:   \n').code, 1);
+});
+
+test('commit-msg: a commit that changes only the managed block passes', () => {
+  const blk = (t) => `<!-- agent-docs:begin -->\n- ${t}\n<!-- agent-docs:end -->`;
+  const hub = (t) => `# Hub\n\n## Laws\n\n${LAW_A}\n\n${blk(t)}\n`;
+  const root = lawRepo({ 'AGENTS.md': hub('block one') });
+  put(root, 'AGENTS.md', hub('block two'));
+  git(root, ['add', '-A']);
+  assert.equal(commitMsg(root, 'regen block\n').code, 0);
+});
+
+test('commit-msg: an invalid config in MERGE_HEAD falls back to defaults with a warning', () => {
+  const root = lawRepo();
+  const base = git(root, ['rev-parse', '--abbrev-ref', 'HEAD']).trim();
+  git(root, ['checkout', '-q', '-b', 'other']);
+  put(root, '.agents/kit/config.json', '{nope');
+  git(root, ['commit', '-qam', 'other breaks config']);
+  git(root, ['checkout', '-q', base]);
+  put(root, 'notes.txt', 'x\n');
+  git(root, ['add', '-A']);
+  git(root, ['commit', '-qm', 'main']);
+  git(root, ['merge', '--no-commit', '--no-ff', 'other']);
+  put(root, '.agents/kit/config.json', CFG);
+  git(root, ['add', '-A']);
+  const r = commitMsg(root, 'Merge other\n');
+  assert.equal(r.code, 0, r.all);
+  assert.match(r.err, /MERGE_HEAD/);
+});
+
+test('stale: files changed only upstream do not count (merge-base range)', () => {
+  const root = staleRepo();
+  git(root, ['checkout', '-q', 'base']);
+  put(root, 'supabase/x.sql', 'select upstream;\n');
+  git(root, ['commit', '-qam', 'upstream sql']);
+  git(root, ['checkout', '-q', 'master']);
+  put(root, 'src/y.ts', 'export {};\n');
+  git(root, ['add', '-A']);
+  git(root, ['commit', '-qm', 'local ts']);
+  const r = cli(root, 'stale', '--strict');
+  assert.equal(r.code, 0, r.all);
+  assert.doesNotMatch(r.out, /db\.md/);
+});

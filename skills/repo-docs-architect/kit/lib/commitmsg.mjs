@@ -1,7 +1,7 @@
 // The commit-msg rule-removal gate: law lines present in HEAD (or in both merge parents) but absent
 // from the commit being made need a `Rules-Changed:` trailer.
 import { DEFAULT_CONFIG, parseConfig } from './config.mjs';
-import { ConfigError } from './errors.mjs';
+import { ConfigError, SyncError } from './errors.mjs';
 import { directoryRules } from './discover.mjs';
 import { git, showFile, trackedFiles, treeFiles } from './git.mjs';
 import { lawLines, removedLaws, removedLawsMerge } from './laws.mjs';
@@ -31,8 +31,14 @@ function lawsAt(root, rev, { strict, warn }) {
     config = DEFAULT_CONFIG;
   }
   const files = rev === ':' ? trackedFiles(root) : treeFiles(root, rev);
-  const dirFiles = Object.fromEntries(directoryRules(files, config)
-    .map((d) => [`${d}/AGENTS.md`, showFile(root, rev, `${d}/AGENTS.md`) ?? '']));
+  let dirs = [];
+  try {
+    dirs = directoryRules(files, config);
+  } catch (e) {
+    if (strict || !(e instanceof SyncError)) throw e;
+    warn(`agent-docs: ${rev} has a directory rules file the kit cannot handle (${e.message}); ignoring that tree's directory rules`);
+  }
+  const dirFiles = Object.fromEntries(dirs.map((d) => [`${d}/AGENTS.md`, showFile(root, rev, `${d}/AGENTS.md`) ?? '']));
   return { config, laws: lawLines({ hubText: withoutBlock(showFile(root, rev, 'AGENTS.md') ?? ''), dirFiles, config }) };
 }
 

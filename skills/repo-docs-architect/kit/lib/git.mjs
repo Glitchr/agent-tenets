@@ -56,8 +56,10 @@ export function upstreamRange(root) {
   } catch { return null; }
 }
 
+/** Paths changed on the `B` side of `A..B` since the merge-base (`A...B`), so upstream-only changes don't count. */
 export function rangeFiles(root, range) {
-  return nul(git(root, ['diff', '--name-only', '--no-renames', '-z', range]));
+  const [a, b] = range.split('..');
+  return nul(git(root, ['diff', '--name-only', '--no-renames', '-z', `${a}...${b}`]));
 }
 
 /** path -> mode for tracked paths; untracked paths are absent. */
