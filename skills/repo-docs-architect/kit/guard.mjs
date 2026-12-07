@@ -8,6 +8,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve, relative, dirname, isAbsolute, sep, posix } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { runEntry } from './lib/entry.mjs';
 import { parseCall, formatDecision } from './lib/calls.mjs';
 import { bypassReason } from './lib/bypass.mjs';
 import { budgetFindings } from './lib/budget.mjs';
@@ -155,9 +156,9 @@ export const fallback = (raw) => formatDecision(callerOf(raw), null);
 function main() {
   let raw = '';
   try { raw = readFileSync(0, 'utf8'); } catch { /* no stdin: allow */ }
-  let out;
-  try { out = guard(raw); } catch { out = fallback(raw); }
-  process.stdout.write(out);
+  runEntry('guard', () => { process.stdout.write(guard(raw)); }, {
+    mode: 'guard', version: 'unknown', fallback: () => { process.stdout.write(fallback(raw)); },
+  });
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) main();

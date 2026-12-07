@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // The repo's docs kit CLI: `sync` writes the kit-owned files; `check` runs K1-K10 (and S1 for the skill).
 // ConfigError and SyncError are repo findings: exit 1 with their fix text, also under --hook.
-import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { resolve, dirname } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseConfig } from './lib/config.mjs';
-import { ConfigError, SyncError } from './lib/errors.mjs';
+import { runEntry } from './lib/entry.mjs';
 import { readText } from './lib/fsio.mjs';
 import { readFileSync } from 'node:fs';
 import {
@@ -126,16 +126,14 @@ function stale(root, config, opts, io) {
   return found.length && (opts.strict || config.staleness === 'strict') ? 1 : 0;
 }
 
-/** SessionStart hook: silent on every error, always exit 0. */
+/** SessionStart hook. Throws on any error; the `silent` entry mode turns that into no output. */
 function notice(cwd, io) {
-  try {
-    const text = versionNotice(repoRoot(cwd));
-    if (text) io.out(JSON.stringify({ systemMessage: text }));
-  } catch { /* stay silent */ }
+  const text = versionNotice(repoRoot(cwd));
+  if (text) io.out(JSON.stringify({ systemMessage: text }));
   return 0;
 }
 
-/** Run the CLI; returns the exit code. Task 10 wraps this in its fail-open entry. */
+/** Run the CLI; returns the exit code. Throws on errors: `runEntry` applies the fail-open policy. */
 export function runCli(argv, io, cwd = process.cwd()) {
   const parsed = parseArgs(argv);
   if (!parsed || !COMMANDS.includes(parsed.command)) {
@@ -148,26 +146,27 @@ export function runCli(argv, io, cwd = process.cwd()) {
     io.err(USAGE);
     return 2;
   }
-  try {
-    const root = repoRoot(cwd);
-    const configText = (opts.staged && command === 'check') || command === 'commit-msg'
-      ? showFile(root, ':', CONFIG) : readText(root, CONFIG);
-    const config = parseConfig(configText);
-    if (command === 'commit-msg') return commitMsg(root, opts, io, cwd);
-    if (command === 'stale') return stale(root, config, opts, io);
-    return command === 'sync' ? sync(root, config, io) : check(root, config, opts, io);
-  } catch (e) {
-    if (e instanceof ConfigError || e instanceof SyncError) {
-      io.err(`agent-docs: ${e.message}`);
-      return 1;
-    }
-    throw e;
-  }
+  const root = repoRoot(cwd);
+  const configText = (opts.staged && command === 'check') || command === 'commit-msg'
+    ? showFile(root, ':', CONFIG) : readText(root, CONFIG);
+  const config = parseConfig(configText);
+  if (command === 'commit-msg') return commitMsg(root, opts, io, cwd);
+  if (command === 'stale') return stale(root, config, opts, io);
+  return command === 'sync' ? sync(root, config, io) : check(root, config, opts, io);
+}
+
+/** The kit version, read next to this script (never from cwd); 'unknown' when unreadable. */
+function kitVersion() {
+  try { return readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), 'VERSION'), 'utf8').trim() || 'unknown'; } catch { return 'unknown'; }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  process.exitCode = runCli(process.argv.slice(2), {
+  const argv = process.argv.slice(2);
+  const command = argv[0] ?? '';
+  const mode = command === 'version-notice' ? 'silent' : argv.includes('--hook') ? 'hook' : 'cli';
+  const io = {
     out: (s) => process.stdout.write(`${s}\n`),
     err: (s) => process.stderr.write(`${s}\n`),
-  });
+  };
+  runEntry(command, () => runCli(argv, io), { mode, version: kitVersion(), io });
 }
