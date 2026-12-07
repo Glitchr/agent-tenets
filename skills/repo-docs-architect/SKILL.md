@@ -102,6 +102,8 @@ In upgrade mode, raise each of these flags you find and get the owner's approval
 
 Record each flag and its disposition for the upgrade report (step 14).
 
+If the tool refuses a write under `.claude/` or `.git/` (a headless run treats these paths as sensitive), do not work around it. List the exact pending write in `docs/agents/upgrade-report.md` (the path plus the lines to add or remove) and tell the owner.
+
 ### 1. Agree the structure and the tools (don't assume)
 
 Use the question tool for the decisions that shape the rest. Lead each with your recommendation and why:
@@ -205,7 +207,7 @@ you made up.
    a Claude session launched in a third directory, and a change made through a shell command may miss them.
 3. If level-1 lines alone still exceed the budget, stop and ask the owner which rules to demote.
 
-Add the **README callout** too (a line or two near the top: "Contributors and AI agents: read `AGENTS.md`
+Add the **README callout** too (one line near the top: "Contributors and AI agents: read `AGENTS.md`
 first"), because every human starts at the README. Never create `CLAUDE.md`, `GEMINI.md` or Copilot
 pointer files.
 
