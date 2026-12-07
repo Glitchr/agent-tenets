@@ -184,3 +184,9 @@ test('G3 on a case-insensitive platform: an edit through a differently cased pat
     assert.match(verdict(shape, run(root, SHAPES[shape].edit(root, 'agents.md', '- rule', '- other'))), /sync/);
   }
 });
+
+test('canonRel strips NTFS trailing dots, spaces and streams when folding', () => {
+  for (const p of ['AGENTS.md.', 'AGENTS.md ', 'AGENTS.md::$DATA', 'agents.md...', 'AGENTS.md:stream']) assert.equal(canonRel(p, true), 'AGENTS.md', p);
+  assert.equal(canonRel('Sub./agents.md.', true), 'Sub/AGENTS.md');
+  assert.equal(canonRel('AGENTS.md.', false), 'AGENTS.md.');
+});

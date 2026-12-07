@@ -7,7 +7,6 @@ const SHELLS = new Set(['bash', 'sh', 'zsh', 'dash', 'pwsh', 'powershell', 'cmd'
 const SHELL_FLAG = /^(-[a-z]*c|-command|\/c)$/i;
 const WRAPPERS = new Set(['env', 'export', 'sudo', 'nohup', 'command', 'exec', 'xargs', 'set', 'time', 'nice', 'builtin']);
 const GIT_CONFIG_ENV = /^GIT_CONFIG_(PARAMETERS|COUNT|KEY_\w+|VALUE_\w+)$/i;
-const ALIAS_BYPASS = /(^|\s)--no-ve|(^|\s)-[A-Za-z]*n/;
 const VALUE_SHORT = new Set(['m', 'F', 'C', 'c', 't']); // take the rest of the token, or the next token
 const ATTACHED_SHORT = new Set(['u', 'S']); // take the rest of the token only
 const VALUE_LONG = new Set(['--message', '--file']);
@@ -32,12 +31,12 @@ function tokenize(cmd) {
         if ((cmd[i] === '\\' || cmd[i] === '`') && (cmd[i + 1] === '"' || (cmd[i] === '\\' && cmd[i + 1] === '\\'))) i++;
         word += cmd[i];
       }
-    } else if ((ch === '\\' || ch === '`') && /^\r?\n/.test(cmd.slice(i + 1, i + 3))) {
-      i += cmd[i + 1] === '\r' ? 2 : 1; // line continuation (POSIX backslash, PowerShell backtick)
-    } else if (ch === '`') {
-      // PowerShell escape or bash command substitution: dropping it leaves the word the shell sees
-    } else if (ch === '\\' && i + 1 < cmd.length && /[\s"'|;&()]/.test(cmd[i + 1])) {
-      word = (word ?? '') + cmd[++i];
+    } else if ((ch === '\\' || ch === '`' || ch === '^') && /^\r?\n/.test(cmd.slice(i + 1, i + 3))) {
+      i += cmd[i + 1] === '\r' ? 2 : 1; // line continuation (POSIX backslash, PowerShell backtick, cmd caret)
+    } else if (ch === '`' || ch === '^' || (ch === '$' && (cmd[i + 1] === "'" || cmd[i + 1] === '"'))) {
+      // PowerShell/cmd escape, bash substitution or ANSI-C quote: dropping it leaves the word the shell sees
+    } else if (ch === '\\' && i + 1 < cmd.length) {
+      word = (word ?? '') + cmd[++i]; // unquoted \X is the literal X
     } else if (SEPARATORS.has(ch)) {
       endStatement();
     } else if (ch === ' ' || ch === '\t' || ch === '\r') {
@@ -92,10 +91,16 @@ function hooksPathChange(args, hooksPath) {
   return normPath(value) !== normPath(hooksPath);
 }
 
+/** The bypass reason of an alias value: `!cmd` is a shell command, anything else runs as `git <value>`. */
+function aliasReason(value, hooksPath) {
+  if (typeof value !== 'string' || value === '') return null;
+  return findBypass(value.startsWith('!') ? value.slice(1) : `git ${value}`, hooksPath);
+}
+
 /** `git config alias.<name> <value>` whose value skips hooks. */
-function aliasBypass(args) {
+function aliasBypass(args, hooksPath) {
   const i = args.findIndex((t) => /^alias\./i.test(t));
-  return i !== -1 && ALIAS_BYPASS.test(args[i + 1] ?? '');
+  return i === -1 ? null : aliasReason(args[i + 1], hooksPath);
 }
 
 /** [name, value] of every environment assignment in the statement's leading (assignment) position. */
@@ -103,9 +108,15 @@ function leadingAssignments(tokens) {
   const head = tokens[0]?.toLowerCase();
   if (head === 'setx' && tokens[1]) return [[tokens[1], tokens[2] ?? '']];
   if (['set-item', 'si', 'new-item', 'set-content'].includes(head)) {
-    const k = tokens.findIndex((t) => /^env:\w+$/i.test(t));
+    const lower = tokens.map((t) => t.toLowerCase());
+    const nameAt = lower.indexOf('-name');
+    const valueAt = lower.indexOf('-value');
+    if (nameAt !== -1 && lower.some((t) => /^env:[\\/]*$/.test(t))) {
+      return [[tokens[nameAt + 1] ?? '', valueAt !== -1 ? tokens[valueAt + 1] ?? '' : '']];
+    }
+    const k = tokens.findIndex((t) => /^env:[\\/]*\w+$/i.test(t));
     if (k === -1) return [];
-    return [[tokens[k].slice(4), tokens.slice(k + 1).find((t) => !/^-value$/i.test(t)) ?? '']];
+    return [[tokens[k].replace(/^env:[\\/]*/i, ''), tokens.slice(k + 1).find((t) => !/^-value$/i.test(t)) ?? '']];
   }
   const out = [];
   for (let i = 0; i < tokens.length; i++) {
@@ -138,7 +149,7 @@ function gitGlobals(tokens, start, hooksPath) {
       const [k, ...v] = tokens[i + 1].split('=');
       const value = v.join('=');
       if (isHooksPathKey(k) && normPath(value) !== normPath(hooksPath)) why = 'overriding core.hooksPath skips the repo\'s git hooks.';
-      else if (/^alias\./i.test(k) && ALIAS_BYPASS.test(value)) why = 'an alias that adds --no-verify or -n skips the git hooks.';
+      else if (/^alias\./i.test(k)) why = aliasReason(value, hooksPath);
       i += 2;
     } else if (t.startsWith('--config-env=') && isHooksPathKey(t.slice(13).split('=')[0])) {
       why = 'overriding core.hooksPath skips the repo\'s git hooks.'; i++;
@@ -161,6 +172,12 @@ function analyze(tokens, hooksPath) {
     const sub = tokens[s] ?? null;
     const rest = tokens.slice(s + 1);
     const args = sub === 'commit' || sub === 'push' ? cleanArgs(rest) : rest;
+    // A launcher (cross-env, timeout 5 env, ...) can put the assignment anywhere before git.
+    for (const t of [...tokens.slice(0, g), ...args]) {
+      const m = /^(?:\$env:)?([A-Za-z_]\w*)=(.*)$/.exec(t);
+      const why = m && envReason(m[1], m[2]);
+      if (why) return why;
+    }
     if (sub === 'commit' || sub === 'push') {
       for (const t of args) {
         if (isNoVerifyLong(t)) return '--no-verify skips the git hooks.';
@@ -169,7 +186,8 @@ function analyze(tokens, hooksPath) {
     }
     if (sub === 'config') {
       if (hooksPathChange(args, hooksPath)) return `changing core.hooksPath away from \`${hooksPath}\` skips the repo's git hooks.`;
-      if (aliasBypass(args)) return 'an alias that adds --no-verify or -n skips the git hooks.';
+      const alias = aliasBypass(args, hooksPath);
+      if (alias) return alias;
     }
   }
   // A nested shell (`bash -c '...'`, `pwsh -Command ...`) anywhere in the statement, behind any wrapper.
@@ -182,7 +200,7 @@ function analyze(tokens, hooksPath) {
 }
 
 // `[Environment]::SetEnvironmentVariable('HUSKY','0')` at the start of a statement; the tokenizer splits on `(`.
-const SET_ENV_CALL = /(?:^|[;&|\n])\s*\[(?:System\.)?Environment\]::SetEnvironmentVariable\(\s*['"]?(\w+)['"]?\s*,\s*['"]?([^'",)]*)/gi;
+const SET_ENV_CALL = /\[(?:System\.)?Environment\]::SetEnvironmentVariable\(\s*['"]?(\w+)['"]?\s*,\s*['"]?([^'",)]*)/gi;
 
 function findBypass(command, hooksPath) {
   for (const m of command.matchAll(SET_ENV_CALL)) {

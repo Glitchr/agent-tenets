@@ -32,8 +32,13 @@ const KIT_PATHS = ['AGENTS.md', '.agents/hooks.json', '.claude/settings.json', '
  * filesystem `agents.md` and `.Claude/Settings.json` name the kit's files, so G2/G3 and the owned-file
  * test must match them; this is the one place that folds case.
  */
-export function canonRel(rel, fold = FOLD_CASE) {
-  if (!fold) return rel;
+export function canonRel(path, fold = FOLD_CASE) {
+  if (!fold) return path;
+  // NTFS writes `AGENTS.md.`, `AGENTS.md ` and `AGENTS.md::$DATA` to AGENTS.md
+  const rel = path.split('/').map((seg) => {
+    const clean = seg.replace(/:.*$/, '').replace(/[. ]+$/, '');
+    return clean === '' ? seg : clean;
+  }).join('/');
   const lower = rel.toLowerCase();
   const known = KIT_PATHS.find((p) => p.toLowerCase() === lower);
   if (known) return known;

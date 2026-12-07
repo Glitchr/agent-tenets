@@ -47,6 +47,19 @@ const deny = [
   'git commit \\\n--no-verify',
   'git commit ` --no-verify',
   'git commit --no`-verify',
+  'cross-env HUSKY=0 git commit -m x',
+  'timeout 5 env HUSKY=0 git commit -m x',
+  'cross-env GIT_CONFIG_COUNT=1 git commit -m x',
+  'git commit --no-ver\\ify',
+  'cmd /c git commit --no-ver^ify',
+  'git commit ^\n--no-verify',
+  "git commit $'--no-verify'",
+  'git config alias.ci "!git commit --no-verify"',
+  'git config alias.ci "commit -n"',
+  'git -c "alias.ci=!git commit --no-verify" ci',
+  "$x = [Environment]::SetEnvironmentVariable('HUSKY','0')",
+  'Set-Item Env:\\HUSKY 0',
+  'New-Item -Path Env: -Name HUSKY -Value 0',
 ];
 const allow = [
   'git commit -m "fix: block --no-verify"',
@@ -68,6 +81,8 @@ const allow = [
   'git -c alias.st=status st',
   'git config alias.st status',
   'grep -rn SetEnvironmentVariable src/',
+  'git config alias.lg "log -n 5"',
+  'grep -rn "HUSKY=0" docs/ | head',
 ];
 
 for (const c of deny) test(`denies: ${c}`, () => assert.match(bypassReason(c, ctx) ?? '', /terminal/));
