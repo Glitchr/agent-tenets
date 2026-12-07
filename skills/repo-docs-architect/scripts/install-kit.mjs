@@ -1,13 +1,16 @@
 #!/usr/bin/env node
 // Installs the kit into <repo>/.agents/kit/, then runs the installed `sync` and `check --skill`.
 // Never refuses a dirty tree: it writes only .agents/kit/** and what `sync` owns.
-import { readFileSync, writeFileSync, mkdirSync, copyFileSync, existsSync, rmSync } from 'node:fs';
+import { readFileSync, existsSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { shippedFiles } from '../kit/lib/manifest.mjs';
 import { normalizeEol } from '../kit/lib/text.mjs';
 import { DEFAULT_CONFIG } from '../kit/lib/config.mjs';
+import { ConfigError } from '../kit/lib/errors.mjs';
+import { writeText, remove } from '../kit/lib/fsio.mjs';
 
 const SKILL = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const KIT = join(SKILL, 'kit');
@@ -51,8 +54,39 @@ function migrationSteps(oldVersion, newVersion) {
   return found;
 }
 
-const porcelain = (cwd) => spawnSync('git', ['status', '--porcelain'], { cwd, encoding: 'utf8', windowsHide: true })
-  .stdout.split('\n').filter(Boolean);
+const SHIPPED_PATH = /^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/;
+const KIT_REL = '.agents/kit';
+
+/** Stale-file candidates: the skill's own manifest for the old version, else the repo MANIFEST, validated. */
+function staleCandidates(repoManifestPath, oldVersion) {
+  const trusted = oldVersion ? join(KIT, 'manifests', oldVersion) : null;
+  const fromSkill = trusted && existsSync(trusted);
+  if (!fromSkill && !existsSync(repoManifestPath)) return [];
+  const text = normalizeEol(readFileSync(fromSkill ? trusted : repoManifestPath, 'utf8'));
+  const out = [];
+  for (const line of text.split('\n')) {
+    const m = /^[0-9a-f]{64} {2}(.+)$/.exec(line);
+    if (!m) continue;
+    const p = m[1];
+    const safe = SHIPPED_PATH.test(p) && !p.split('/').some((seg) => seg === '.' || seg === '..')
+      && resolve('/k', p).startsWith(resolve('/k') + sep);
+    if (safe) out.push(p);
+    else process.stderr.write(`install-kit: ignoring unsafe MANIFEST entry "${p}"\n`);
+  }
+  return out;
+}
+
+/** Path -> content hash for every modified, deleted or untracked file (untracked files listed one by one). */
+function snapshot(cwd) {
+  const r = spawnSync('git', ['ls-files', '-m', '-d', '-o', '--exclude-standard', '-z'],
+    { cwd, encoding: 'utf8', windowsHide: true });
+  const out = new Map();
+  for (const p of r.stdout.split('\0').filter(Boolean)) {
+    const abs = join(cwd, p);
+    out.set(p, existsSync(abs) ? createHash('sha256').update(readFileSync(abs)).digest('hex') : 'deleted');
+  }
+  return out;
+}
 
 function runKit(repo, args) {
   const r = spawnSync(process.execPath, [join(repo, '.agents', 'kit', 'agent-docs.mjs'), ...args],
@@ -69,41 +103,51 @@ function main(argv) {
   const hasConfig = existsSync(configPath);
   if (!hasConfig && !profile) throw new UsageError(USAGE);
 
+  // Read and validate everything before the first write.
+  let existingConfig = null;
+  if (hasConfig) {
+    try { existingConfig = JSON.parse(readFileSync(configPath, 'utf8')); } catch (e) {
+      throw new ConfigError(`fix \`${KIT_REL}/config.json\`: invalid JSON (${e.message})`);
+    }
+    if (existingConfig === null || typeof existingConfig !== 'object' || Array.isArray(existingConfig)) {
+      throw new ConfigError(`fix \`${KIT_REL}/config.json\`: the file must hold a JSON object`);
+    }
+  }
   const version = readFileSync(join(KIT, 'VERSION'), 'utf8').trim();
   const manifestPath = join(KIT, 'manifests', version);
   if (!existsSync(manifestPath)) throw new Error(`kit/manifests/${version} is missing; run scripts/release-kit.mjs`);
   const manifest = readFileSync(manifestPath, 'utf8');
   const versionPath = join(kitDest, 'VERSION');
-  const oldVersion = existsSync(versionPath) ? readFileSync(versionPath, 'utf8').trim() : null;
-  const before = porcelain(repo);
+  const rawOld = existsSync(versionPath) ? readFileSync(versionPath, 'utf8').trim() : null;
+  const oldVersion = rawOld && /^\d+\.\d+\.\d+$/.test(rawOld) ? rawOld : null;
+  const before = snapshot(repo);
 
-  // Drop files a previous release shipped and this one does not.
+  // Every write and delete goes through fsio, which refuses symlinks and paths that leave the repo.
   const shipped = shippedFiles(KIT);
-  const oldManifest = join(kitDest, 'MANIFEST');
-  if (existsSync(oldManifest)) {
-    for (const line of normalizeEol(readFileSync(oldManifest, 'utf8')).split('\n')) {
-      const m = /^[0-9a-f]{64} {2}(.+)$/.exec(line);
-      if (m && !shipped.includes(m[1])) rmSync(join(kitDest, m[1]), { force: true });
-    }
+  for (const p of staleCandidates(join(kitDest, 'MANIFEST'), oldVersion)) {
+    if (!shipped.includes(p)) remove(repo, `${KIT_REL}/${p}`);
   }
   for (const rel of shipped) {
-    mkdirSync(dirname(join(kitDest, rel)), { recursive: true });
-    copyFileSync(join(KIT, rel), join(kitDest, rel));
+    const mode = statSync(join(KIT, rel)).mode & 0o777;
+    writeText(repo, `${KIT_REL}/${rel}`, readFileSync(join(KIT, rel), 'utf8'), { mode });
   }
-  writeFileSync(join(kitDest, 'MANIFEST'), manifest);
-  writeFileSync(versionPath, `${version}\n`);
+  writeText(repo, `${KIT_REL}/MANIFEST`, manifest);
+  writeText(repo, `${KIT_REL}/VERSION`, `${version}
+`);
 
   let config;
-  if (hasConfig) {
-    config = JSON.parse(readFileSync(configPath, 'utf8'));
+  if (existingConfig) {
+    config = existingConfig;
     config.kitVersion = version;
   } else {
     config = structuredClone(DEFAULT_CONFIG);
     config.profile = profile;
     if (tools) config.tools = tools;
   }
-  writeFileSync(configPath, `${JSON.stringify(config, null, 2)}\n`);
-  process.stdout.write(`installed kit ${version} into ${kitDest}\n`);
+  writeText(repo, `${KIT_REL}/config.json`, `${JSON.stringify(config, null, 2)}
+`);
+  process.stdout.write(`installed kit ${version} into ${kitDest}
+`);
 
   const steps = migrationSteps(oldVersion, version);
   process.stdout.write(`migration steps${oldVersion ? ` after ${oldVersion}` : ''}:\n`);
@@ -111,7 +155,8 @@ function main(argv) {
 
   const syncStatus = runKit(repo, ['sync']);
   const checkStatus = syncStatus === 0 ? runKit(repo, ['check', '--skill', KIT]) : 1;
-  const changed = porcelain(repo).filter((l) => !before.includes(l));
+  const after = snapshot(repo);
+  const changed = [...new Set([...before.keys(), ...after.keys()])].filter((p) => before.get(p) !== after.get(p)).sort();
   process.stdout.write(`files changed:\n${changed.length ? changed.join('\n') : '(none)'}\n`);
   return syncStatus !== 0 ? syncStatus : checkStatus;
 }

@@ -3,7 +3,7 @@ import { makeRepo, cleanup } from '../kit/testkit.mjs';
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, readFileSync, writeFileSync, mkdirSync, mkdtempSync } from 'node:fs';
+import { cpSync, existsSync, readFileSync, writeFileSync, mkdirSync, mkdtempSync, readdirSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -112,4 +112,63 @@ test('--tools claude-code is written to config.json', () => {
   const r = node(INSTALL, [repo, '--profile', 'lite', '--tools', 'claude-code'], SKILL);
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.deepEqual(JSON.parse(read(repo, '.agents/kit/config.json')).tools, ['claude-code']);
+});
+
+const HEX = 'a'.repeat(64);
+const manifestPath = (repo) => join(repo, '.agents/kit/MANIFEST');
+
+test('a hostile MANIFEST entry never deletes a file outside the kit', () => {
+  const repo = makeRepo({ 'AGENTS.md': '# Hub\n' });
+  assert.equal(node(INSTALL, [repo, '--profile', 'lite'], SKILL).status, 0);
+  writeFileSync(join(repo, '.agents/kit/VERSION'), '9.9.9\n');
+  writeFileSync(manifestPath(repo), `${read(repo, '.agents/kit/MANIFEST')}${HEX}  ../../AGENTS.md\n${HEX}  /etc/passwd\n`);
+  const r = node(INSTALL, [repo], SKILL);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(read(repo, 'AGENTS.md'), /# Hub/);
+  assert.match(r.stderr, /ignoring/);
+});
+
+test('an upgrade removes a file the old manifest listed and the new release does not ship', () => {
+  const repo = makeRepo({ 'README.md': '# x\n' });
+  assert.equal(node(INSTALL, [repo, '--profile', 'lite'], SKILL).status, 0);
+  writeFileSync(join(repo, '.agents/kit/VERSION'), '1.0.0\n');
+  writeFileSync(join(repo, '.agents/kit/lib/old.mjs'), '// old\n');
+  writeFileSync(manifestPath(repo), `${read(repo, '.agents/kit/MANIFEST')}${HEX}  lib/old.mjs\n`);
+  const r = node(INSTALL, [repo], SKILL);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(existsSync(join(repo, '.agents/kit/lib/old.mjs')), false);
+});
+
+test('a symlinked kit subdirectory makes install fail and writes nothing outside the repo', (t) => {
+  const repo = makeRepo({ 'README.md': '# x\n' });
+  const outside = mkdtempSync(join(tmpdir(), 'agent-docs-outside-'));
+  mkdirSync(join(repo, '.agents/kit'), { recursive: true });
+  try { symlinkSync(outside, join(repo, '.agents/kit/lib'), 'junction'); } catch { return t.skip('symlinks unavailable'); }
+  const r = node(INSTALL, [repo, '--profile', 'lite'], SKILL);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /symlink/);
+  assert.deepEqual(readdirSync(outside), []);
+});
+
+test('files changed lists an AGENTS.md that was already modified and that sync edits again', () => {
+  const repo = makeRepo({ 'AGENTS.md': '# Hub\n' });
+  writeFileSync(join(repo, 'AGENTS.md'), '# Hub\n\nnote\n');
+  const r = node(INSTALL, [repo, '--profile', 'lite'], SKILL);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const section = r.stdout.slice(r.stdout.indexOf('files changed:'));
+  assert.match(section, /^AGENTS\.md$/m);
+  assert.match(section, /^\.agents\/kit\/VERSION$/m);
+});
+
+test('an invalid config.json exits 1 with the fix text before anything is written', () => {
+  const repo = makeRepo({ 'README.md': '# x\n' });
+  assert.equal(node(INSTALL, [repo, '--profile', 'lite'], SKILL).status, 0);
+  writeFileSync(join(repo, '.agents/kit/VERSION'), '1.0.0\n');
+  const manifest = read(repo, '.agents/kit/MANIFEST');
+  writeFileSync(join(repo, '.agents/kit/config.json'), '{ nope');
+  const r = node(INSTALL, [repo], SKILL);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /fix `\.agents\/kit\/config\.json`/);
+  assert.equal(read(repo, '.agents/kit/VERSION'), '1.0.0\n');
+  assert.equal(read(repo, '.agents/kit/MANIFEST'), manifest);
 });
