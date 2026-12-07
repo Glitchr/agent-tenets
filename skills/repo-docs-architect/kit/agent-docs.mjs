@@ -6,21 +6,30 @@ import { pathToFileURL } from 'node:url';
 import { parseConfig } from './lib/config.mjs';
 import { ConfigError, SyncError } from './lib/errors.mjs';
 import { readText } from './lib/fsio.mjs';
+import { readFileSync } from 'node:fs';
 import {
   git, repoRoot, trackedFiles, workingFiles, showFile, unstagedPaths, indexModes, setIndexMode,
+  upstreamRange, rangeFiles, rangeTrailers,
 } from './lib/git.mjs';
+import { frontmatter } from './lib/text.mjs';
+import { staleSpokes } from './lib/stale.mjs';
+import { removedByCommit, hasRulesChanged } from './lib/commitmsg.mjs';
+import { versionNotice } from './lib/versionnotice.mjs';
 import { planSync, applySync } from './lib/sync.mjs';
 import { runChecks } from './lib/checks.mjs';
 import { detectHusky } from './lib/ownership.mjs';
 
 const CONFIG = '.agents/kit/config.json';
-const USAGE = 'usage: agent-docs.mjs sync | check [--staged] [--fix] [--hook] [--skill <skillKitDir>]';
+const USAGE = 'usage: agent-docs.mjs sync | check [--staged] [--fix] [--hook] [--skill <skillKitDir>] | commit-msg <msgfile> | stale [--strict] | version-notice';
+const COMMANDS = ['sync', 'check', 'commit-msg', 'stale', 'version-notice'];
 
 function parseArgs(argv) {
   const [command, ...rest] = argv;
-  const opts = { staged: false, fix: false, hook: false, skill: null };
+  const opts = { staged: false, fix: false, hook: false, skill: null, strict: false, msgFile: null };
   for (let i = 0; i < rest.length; i++) {
-    if (rest[i] === '--staged') opts.staged = true;
+    if (command === 'commit-msg' && opts.msgFile === null && !rest[i].startsWith('--')) opts.msgFile = rest[i];
+    else if (rest[i] === '--strict') opts.strict = true;
+    else if (rest[i] === '--staged') opts.staged = true;
     else if (rest[i] === '--fix') opts.fix = true;
     else if (rest[i] === '--hook') opts.hook = true;
     else if (rest[i] === '--skill' && rest[i + 1]) opts.skill = resolve(rest[++i]);
@@ -78,18 +87,74 @@ function check(root, config, opts, io) {
   return findings.some((x) => x.level === 'error') ? 1 : 0;
 }
 
+/** Refuse a commit that removes law lines without a `Rules-Changed:` trailer. */
+function commitMsg(root, opts, io, cwd) {
+  const { profile, removed } = removedByCommit(root, io.err);
+  if (profile === 'lite' || removed.length === 0) return 0;
+  const msg = readFileSync(resolve(cwd, opts.msgFile), 'utf8');
+  if (hasRulesChanged(msg)) return 0;
+  io.err('agent-docs: this commit removes rule lines without a `Rules-Changed:` trailer:');
+  for (const l of removed) io.err(`  - ${l}`);
+  io.err('Rerun your commit with `git commit --cleanup=strip -F "$(git rev-parse --git-path COMMIT_EDITMSG)" --trailer "Rules-Changed: <reason>"`');
+  return 1;
+}
+
+const SPOKE_DOCS = /^docs\/.+\.md$/;
+
+/** Print the spokes whose covered code changed in the branch range without a doc change or review. */
+function stale(root, config, opts, io) {
+  if (config.profile === 'lite') return 0;
+  let range = upstreamRange(root);
+  if (!range) {
+    try { git(root, ['rev-parse', '--verify', '-q', 'origin/HEAD']); range = 'origin/HEAD..HEAD'; } catch { /* none */ }
+  }
+  if (!range) {
+    io.out('agent-docs: no upstream or origin/HEAD to compare against; staleness check skipped');
+    return 0;
+  }
+  const spokes = [];
+  for (const rel of workingFiles(root).filter((p) => SPOKE_DOCS.test(p))) {
+    const covers = frontmatter(readText(root, rel) ?? '').data?.covers;
+    if (Array.isArray(covers) && covers.length) spokes.push({ path: rel, covers });
+  }
+  const found = staleSpokes({
+    changed: rangeFiles(root, range), spokes, reviewed: rangeTrailers(root, range, 'Docs-Reviewed'),
+  });
+  for (const rel of found) {
+    io.out(`stale: ${rel} covers code that changed in ${range}; update it or add a \`Docs-Reviewed: ${rel}\` trailer`);
+  }
+  return found.length && (opts.strict || config.staleness === 'strict') ? 1 : 0;
+}
+
+/** SessionStart hook: silent on every error, always exit 0. */
+function notice(cwd, io) {
+  try {
+    const text = versionNotice(repoRoot(cwd));
+    if (text) io.out(JSON.stringify({ systemMessage: text }));
+  } catch { /* stay silent */ }
+  return 0;
+}
+
 /** Run the CLI; returns the exit code. Task 10 wraps this in its fail-open entry. */
 export function runCli(argv, io, cwd = process.cwd()) {
   const parsed = parseArgs(argv);
-  if (!parsed || !['sync', 'check'].includes(parsed.command)) {
+  if (!parsed || !COMMANDS.includes(parsed.command)) {
     io.err(USAGE);
     return 2;
   }
   const { command, opts } = parsed;
+  if (command === 'version-notice') return notice(cwd, io);
+  if (command === 'commit-msg' && !opts.msgFile) {
+    io.err(USAGE);
+    return 2;
+  }
   try {
     const root = repoRoot(cwd);
-    const configText = opts.staged && command === 'check' ? showFile(root, ':', CONFIG) : readText(root, CONFIG);
+    const configText = (opts.staged && command === 'check') || command === 'commit-msg'
+      ? showFile(root, ':', CONFIG) : readText(root, CONFIG);
     const config = parseConfig(configText);
+    if (command === 'commit-msg') return commitMsg(root, opts, io, cwd);
+    if (command === 'stale') return stale(root, config, opts, io);
     return command === 'sync' ? sync(root, config, io) : check(root, config, opts, io);
   } catch (e) {
     if (e instanceof ConfigError || e instanceof SyncError) {

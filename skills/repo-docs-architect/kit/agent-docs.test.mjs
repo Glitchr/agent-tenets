@@ -175,3 +175,228 @@ test('check --skill with a missing dir reports K9 and S1, with no stack trace', 
   assert.match(r.out, /S1 error: skill kit dir not found: /);
   assert.doesNotMatch(r.err, /at .*\(|ENOENT/);
 });
+
+// ---- commit-msg, stale, version-notice ----
+const LAW_A = '- Never do A, see [a](docs/a.md).';
+const LAW_B = '- Never do B, see [b](docs/b.md).';
+const lawHub = (...laws) => `# Hub\n\n## Laws\n\n${laws.join('\n')}\n`;
+const CFG = JSON.stringify({ lawSections: ['Laws'] });
+const msgFile = (root, text) => { put(root, '.git/MSG', text); return '.git/MSG'; };
+const commitMsg = (root, text) => cli(root, 'commit-msg', msgFile(root, text));
+function lawRepo(extra = {}) {
+  return makeRepo({ 'AGENTS.md': lawHub(LAW_A, LAW_B), '.agents/kit/config.json': CFG, ...extra });
+}
+
+test('commit-msg: deleting a law line without a trailer exits 1 listing it, with the rerun text', () => {
+  const root = lawRepo();
+  put(root, 'AGENTS.md', lawHub(LAW_A));
+  git(root, ['add', '-A']);
+  const r = commitMsg(root, 'drop b\n');
+  assert.equal(r.code, 1);
+  assert.match(r.err + r.out, /Never do B/);
+  assert.match(r.err + r.out, /--trailer/);
+  assert.match(r.err + r.out, /--cleanup=strip/);
+  assert.doesNotMatch(r.err + r.out, /--amend/);
+});
+
+test('commit-msg: a Rules-Changed trailer lets the removal through', () => {
+  const root = lawRepo();
+  put(root, 'AGENTS.md', lawHub(LAW_A));
+  git(root, ['add', '-A']);
+  const r = commitMsg(root, 'drop b\n\nRules-Changed: merged duplicates\n');
+  assert.equal(r.code, 0, r.all);
+});
+
+test('commit-msg: moving a law from the hub into supabase/AGENTS.md is not a removal', () => {
+  const root = lawRepo();
+  put(root, 'AGENTS.md', lawHub(LAW_A));
+  put(root, 'supabase/AGENTS.md', `# DB\n\n${LAW_B}\n`);
+  git(root, ['add', '-A']);
+  const r = commitMsg(root, 'move b\n');
+  assert.equal(r.code, 0, r.all);
+});
+
+test('commit-msg: removing the law section name from config.json in the same commit is a removal', () => {
+  const root = lawRepo();
+  put(root, '.agents/kit/config.json', JSON.stringify({ lawSections: ['Other'] }));
+  git(root, ['add', '-A']);
+  const r = commitMsg(root, 'rename section\n');
+  assert.equal(r.code, 1);
+  assert.match(r.all, /Never do A/);
+});
+
+test('commit-msg: a merge where the other branch already removed a line passes', () => {
+  const root = lawRepo();
+  const base = git(root, ['rev-parse', '--abbrev-ref', 'HEAD']).trim();
+  git(root, ['checkout', '-q', '-b', 'other']);
+  put(root, 'AGENTS.md', lawHub(LAW_A));
+  git(root, ['commit', '-qam', 'other drops b']);
+  git(root, ['checkout', '-q', base]);
+  put(root, 'notes.txt', 'x\n');
+  git(root, ['add', '-A']);
+  git(root, ['commit', '-qm', 'main change']);
+  git(root, ['merge', '--no-commit', '--no-ff', 'other']);
+  const r = commitMsg(root, 'Merge other\n');
+  assert.equal(r.code, 0, r.all);
+});
+
+test('commit-msg: a conflict resolution dropping a line both parents had exits 1', () => {
+  const root = lawRepo();
+  const base = git(root, ['rev-parse', '--abbrev-ref', 'HEAD']).trim();
+  git(root, ['checkout', '-q', '-b', 'other']);
+  put(root, 'notes.txt', 'x\n');
+  git(root, ['add', '-A']);
+  git(root, ['commit', '-qm', 'other']);
+  git(root, ['checkout', '-q', base]);
+  put(root, 'notes2.txt', 'y\n');
+  git(root, ['add', '-A']);
+  git(root, ['commit', '-qm', 'main']);
+  git(root, ['merge', '--no-commit', '--no-ff', 'other']);
+  put(root, 'AGENTS.md', lawHub(LAW_A));
+  git(root, ['add', '-A']);
+  const r = commitMsg(root, 'Merge other\n');
+  assert.equal(r.code, 1);
+  assert.match(r.all, /Never do B/);
+});
+
+test('commit-msg: an invalid config in HEAD falls back to defaults with a warning and still judges', () => {
+  const root = lawRepo({ '.agents/kit/config.json': '{nope' });
+  put(root, '.agents/kit/config.json', CFG);
+  put(root, 'AGENTS.md', lawHub(LAW_A));
+  git(root, ['add', '-A']);
+  const r = commitMsg(root, 'fix config\n');
+  assert.equal(r.code, 0, r.all);
+  assert.match(r.err, /HEAD/);
+});
+
+test('commit-msg: an invalid config in the index fails closed', () => {
+  const root = lawRepo();
+  put(root, '.agents/kit/config.json', '{nope');
+  git(root, ['add', '-A']);
+  const r = commitMsg(root, 'break config\n');
+  assert.equal(r.code, 1);
+  assert.match(r.err, /config\.json/);
+});
+
+test('commit-msg: the first commit (no HEAD) exits 0', () => {
+  const root = makeRepo({ 'AGENTS.md': lawHub(LAW_A), '.agents/kit/config.json': CFG }, { commit: false });
+  git(root, ['add', '-A']);
+  assert.equal(commitMsg(root, 'init\n').code, 0);
+});
+
+test('commit-msg: the lite profile exits 0', () => {
+  const root = lawRepo({ '.agents/kit/config.json': JSON.stringify({ lawSections: ['Laws'], profile: 'lite' }) });
+  put(root, 'AGENTS.md', lawHub(LAW_A));
+  git(root, ['add', '-A']);
+  assert.equal(commitMsg(root, 'drop b\n').code, 0);
+});
+
+function staleRepo() {
+  const root = makeRepo({
+    'AGENTS.md': HUB,
+    'docs/architecture/db.md': '---\ncovers: ["supabase/**"]\n---\n# DB\n',
+    'supabase/x.sql': 'select 1;\n',
+  });
+  git(root, ['branch', '-q', 'base']);
+  git(root, ['config', 'branch.master.remote', '.']);
+  git(root, ['config', 'branch.master.merge', 'refs/heads/base']);
+  git(root, ['checkout', '-q', '-B', 'master']);
+  return root;
+}
+const touchSql = (root, msg = 'sql') => { put(root, 'supabase/x.sql', `select ${Math.random()};\n`); git(root, ['commit', '-qam', msg]); };
+
+test('stale: a covered change without a spoke change is listed, exit 0 by default', () => {
+  const root = staleRepo();
+  touchSql(root);
+  const r = cli(root, 'stale');
+  assert.equal(r.code, 0, r.all);
+  assert.match(r.out, /docs\/architecture\/db\.md/);
+});
+
+test('stale --strict exits 1', () => {
+  const root = staleRepo();
+  touchSql(root);
+  assert.equal(cli(root, 'stale', '--strict').code, 1);
+});
+
+test('stale: staleness "strict" in config exits 1 without the flag', () => {
+  const root = staleRepo();
+  put(root, '.agents/kit/config.json', JSON.stringify({ staleness: 'strict' }));
+  git(root, ['add', '-A']);
+  git(root, ['commit', '-qm', 'cfg']);
+  git(root, ['branch', '-qf', 'base', 'HEAD']);
+  touchSql(root);
+  assert.equal(cli(root, 'stale').code, 1);
+});
+
+test('stale: a Docs-Reviewed trailer clears the spoke', () => {
+  const root = staleRepo();
+  put(root, 'supabase/x.sql', 'select 2;\n');
+  git(root, ['commit', '-qam', 'sql\n\nDocs-Reviewed: docs/architecture/db.md']);
+  const r = cli(root, 'stale', '--strict');
+  assert.equal(r.code, 0, r.all);
+  assert.doesNotMatch(r.out, /db\.md/);
+});
+
+test('stale: changing the spoke too clears it', () => {
+  const root = staleRepo();
+  put(root, 'supabase/x.sql', 'select 3;\n');
+  put(root, 'docs/architecture/db.md', '---\ncovers: ["supabase/**"]\n---\n# DB 2\n');
+  git(root, ['commit', '-qam', 'both']);
+  assert.equal(cli(root, 'stale', '--strict').code, 0);
+});
+
+test('stale: no upstream and no origin/HEAD skips with one line', () => {
+  const root = makeRepo({ 'AGENTS.md': HUB });
+  const r = cli(root, 'stale');
+  assert.equal(r.code, 0, r.all);
+  assert.match(r.out, /skipped/);
+});
+
+function fakeHome(version) {
+  const home = mkdtempSync(join(tmpdir(), 'agent-docs-home-'));
+  if (version !== null) {
+    mkdirSync(join(home, '.claude/skills/repo-docs-architect/kit'), { recursive: true });
+    writeFileSync(join(home, '.claude/skills/repo-docs-architect/kit/VERSION'), `${version}\n`);
+  }
+  return home;
+}
+const notice = (root, home) => {
+  const r = spawnSync(process.execPath, [CLI, 'version-notice'], {
+    cwd: root, encoding: 'utf8', windowsHide: true, env: { ...process.env, AGENT_DOCS_HOME: home },
+  });
+  return { code: r.status, out: r.stdout, err: r.stderr };
+};
+
+test('version-notice: a newer installed skill prints a systemMessage', () => {
+  const root = makeRepo({ 'AGENTS.md': HUB, '.agents/kit/VERSION': '2.0.0\n' });
+  const r = notice(root, fakeHome('2.1.0'));
+  assert.equal(r.code, 0);
+  assert.match(JSON.parse(r.out).systemMessage, /2\.1\.0/);
+});
+
+test('version-notice: compares as numbers, not strings', () => {
+  const root = makeRepo({ 'AGENTS.md': HUB, '.agents/kit/VERSION': '2.9.0\n' });
+  assert.match(JSON.parse(notice(root, fakeHome('2.10.0')).out).systemMessage, /2\.10\.0/);
+});
+
+test('version-notice: equal, older or malformed versions print nothing', () => {
+  const root = makeRepo({ 'AGENTS.md': HUB, '.agents/kit/VERSION': '2.0.0\n' });
+  for (const v of ['2.0.0', '1.9.9', 'banana', null]) {
+    const r = notice(root, fakeHome(v));
+    assert.equal(r.code, 0);
+    assert.equal(r.out, '');
+  }
+});
+
+test('version-notice: .githooks with core.hooksPath unset prints a notice', () => {
+  const root = makeRepo({ 'AGENTS.md': HUB, '.agents/kit/VERSION': '2.0.0\n', '.githooks/pre-commit': '#!/bin/sh\n' });
+  const r = notice(root, fakeHome(null));
+  assert.match(JSON.parse(r.out).systemMessage, /core\.hooksPath/);
+});
+
+test('version-notice: prints nothing and exits 0 outside a repo', () => {
+  const r = notice(mkdtempSync(join(tmpdir(), 'agent-docs-nogit-')), fakeHome('9.9.9'));
+  assert.equal(r.code, 0);
+  assert.equal(r.out, '');
+});

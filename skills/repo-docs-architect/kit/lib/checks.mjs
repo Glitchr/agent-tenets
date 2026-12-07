@@ -22,7 +22,7 @@ const SOURCE_LIMIT = 1 << 20;
 const f = (id, level, message, fix) => ({ id, level, message, fix });
 
 /** The hub without its managed block: the block is kit-owned, so reference and law checks skip it. */
-function withoutBlock(text) {
+export function withoutBlock(text) {
   const a = text.indexOf(BEGIN);
   const b = text.indexOf(END);
   return a === -1 || b < a ? text : text.slice(0, a) + text.slice(b + END.length);
