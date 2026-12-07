@@ -79,3 +79,14 @@ test('formatDecision: the two shapes', () => {
   assert.equal(formatDecision('claude', null), '');
   assert.deepEqual(JSON.parse(formatDecision('agy', null)), { decision: 'allow' });
 });
+
+test('agy edit_file reports a Target that occurs more than once as ambiguous', () => {
+  const c = parseCall(agy('edit_file', { Path: 'p', Target: 'a', Replacement: 'b' }));
+  assert.equal(c.ambiguous('a a'), true);
+  assert.equal(c.ambiguous('a'), false);
+  assert.equal(c.ambiguous('x'), false);
+  const e = parseCall(agy('edit_file', { Path: 'p', Edits: [{ Target: 'x', Replacement: 'y' }, { Target: 'y', Replacement: 'z' }] }));
+  assert.equal(e.ambiguous('x y'), true, 'the second Target is checked against the text after the first edit');
+  assert.equal(e.ambiguous('x'), false);
+  assert.equal(parseCall(claude('Edit', { file_path: 'x', old_string: 'a', new_string: 'b' })).ambiguous, undefined);
+});

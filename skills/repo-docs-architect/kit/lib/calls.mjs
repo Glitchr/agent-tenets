@@ -34,6 +34,17 @@ function agyEdits(a) {
   return [[a.Target, a.Replacement]];
 }
 
+/** Apply the edits in order; `visit(textBefore, target)` runs before each one. Null when a target is missing. */
+function walkEdits(a, before, visit) {
+  let text = before;
+  for (const [target, replacement] of agyEdits(a)) {
+    if (typeof target === 'string' && target !== '') visit(text, target);
+    text = replaceIn(text, target, replacement);
+    if (text === null) return null;
+  }
+  return text;
+}
+
 function agyCall(input) {
   const a = input.toolCall.args && typeof input.toolCall.args === 'object' ? input.toolCall.args : {};
   const name = input.toolCall.name;
@@ -41,13 +52,12 @@ function agyCall(input) {
   if (name === 'edit_file') {
     return {
       caller: 'agy', kind: 'edit', path: str(a.Path),
-      apply: (before) => {
-        let text = before;
-        for (const [target, replacement] of agyEdits(a)) {
-          text = replaceIn(text, target, replacement);
-          if (text === null) return null;
-        }
-        return text;
+      apply: (before) => walkEdits(a, before, () => {}),
+      // agy's behaviour for a Target that occurs twice was never measured, so a caller can ask.
+      ambiguous: (before) => {
+        let seen = false;
+        walkEdits(a, before, (text, target) => { if (text.split(target).length > 2) seen = true; });
+        return seen;
       },
     };
   }

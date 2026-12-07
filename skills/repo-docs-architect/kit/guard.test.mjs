@@ -145,3 +145,42 @@ test('Claude and agy hooks are told apart by shape, never by the decision they w
   const out = run(root, SHAPES.claude.write(root, 'CLAUDE.md', 'x'));
   assert.ok(!out.includes('"decision"'));
 });
+
+import { canonRel } from './guard.mjs';
+
+test('G3: breaking the managed-block markers is denied; an already broken file is editable', () => {
+  const root = makeRepo({ 'AGENTS.md': `# T\n${BEGIN}\n- rule\n${END}\n` }, { kit: true });
+  for (const shape of ['claude', 'agy']) {
+    const S = SHAPES[shape];
+    assert.match(verdict(shape, run(root, S.edit(root, 'AGENTS.md', END, 'x'))), /markers would become unbalanced/);
+    assert.match(verdict(shape, run(root, S.write(root, 'AGENTS.md', `# T\n${BEGIN}\n- rule\n`))), /markers would become unbalanced/);
+  }
+  const broken = makeRepo({ 'AGENTS.md': `# T\n${BEGIN}\n- rule\n` }, { kit: true });
+  for (const shape of ['claude', 'agy']) {
+    assert.equal(verdict(shape, run(broken, SHAPES[shape].edit(broken, 'AGENTS.md', '# T', '# U'))), null);
+  }
+});
+
+test('G3: an agy edit with a duplicate Target in a kit-owned file is denied, elsewhere allowed', () => {
+  const root = makeRepo({ 'AGENTS.md': `# T\n- rule\n${BEGIN}\n- rule\n${END}\n`, 'src/x.ts': 'a\na\n' }, { kit: true });
+  assert.match(verdict('agy', run(root, SHAPES.agy.edit(root, 'AGENTS.md', '- rule', '- other'))), /ambiguous edit to a kit-owned file/);
+  assert.equal(verdict('agy', run(root, SHAPES.agy.edit(root, 'src/x.ts', 'a', 'b'))), null);
+  assert.equal(verdict('claude', run(root, SHAPES.claude.edit(root, 'src/x.ts', 'a', 'b'))), null);
+});
+
+test('canonRel folds kit paths on a case-insensitive filesystem only', () => {
+  assert.equal(canonRel('agents.md', true), 'AGENTS.md');
+  assert.equal(canonRel('Sub/agents.MD', true), 'Sub/AGENTS.md');
+  assert.equal(canonRel('.Claude/Settings.JSON', true), '.claude/settings.json');
+  assert.equal(canonRel('.Agents/Hooks.json', true), '.agents/hooks.json');
+  assert.equal(canonRel('.GitHooks/pre-commit', true), '.githooks/pre-commit');
+  assert.equal(canonRel('.GITATTRIBUTES', true), '.gitattributes');
+  assert.equal(canonRel('agents.md', false), 'agents.md');
+});
+
+test('G3 on a case-insensitive platform: an edit through a differently cased path is still denied', { skip: process.platform === 'linux' }, () => {
+  const root = makeRepo({ 'AGENTS.md': `# T\n${BEGIN}\n- rule\n${END}\n` }, { kit: true });
+  for (const shape of ['claude', 'agy']) {
+    assert.match(verdict(shape, run(root, SHAPES[shape].edit(root, 'agents.md', '- rule', '- other'))), /sync/);
+  }
+});
