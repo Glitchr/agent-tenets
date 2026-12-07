@@ -1,0 +1,147 @@
+import './testkit.mjs';
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { join } from 'node:path';
+import { makeRepo, cleanup } from './testkit.mjs';
+
+after(cleanup);
+
+const BEGIN = '<!-- agent-docs:begin -->';
+const END = '<!-- agent-docs:end -->';
+const MARKED = '# agent-docs';
+
+/** Run the installed guard against a payload; returns raw stdout. */
+function run(root, stdin) {
+  const r = spawnSync(process.execPath, [join(root, '.agents', 'kit', 'guard.mjs')], {
+    input: typeof stdin === 'string' ? stdin : JSON.stringify(stdin), encoding: 'utf8', cwd: join(root, '.agents'),
+  });
+  assert.equal(r.status, 0, `guard must exit 0: ${r.stderr}`);
+  return r.stdout;
+}
+
+const SHAPES = {
+  claude: {
+    write: (root, rel, content) => ({ hook_event_name: 'PreToolUse', cwd: root, tool_name: 'Write', tool_input: { file_path: join(root, rel), content } }),
+    edit: (root, rel, o, n) => ({ hook_event_name: 'PreToolUse', cwd: root, tool_name: 'Edit', tool_input: { file_path: join(root, rel), old_string: o, new_string: n, replace_all: false } }),
+    sh: (root, command) => ({ hook_event_name: 'PreToolUse', cwd: root, tool_name: 'PowerShell', tool_input: { command } }),
+  },
+  agy: {
+    write: (root, rel, content) => ({ hookEventName: 'PreToolUse', cwd: root, toolCall: { name: 'write_file', args: { Path: join(root, rel), Content: content, Overwrite: true } }, workspacePaths: [root] }),
+    edit: (root, rel, o, n) => ({ hookEventName: 'PreToolUse', cwd: root, toolCall: { name: 'edit_file', args: { Path: join(root, rel), Edits: [{ Target: o, Replacement: n }] } }, workspacePaths: [root] }),
+    sh: (root, command) => ({ hookEventName: 'PreToolUse', cwd: root, toolCall: { name: 'run_command', args: { CommandLine: command } }, workspacePaths: [root] }),
+  },
+};
+
+/** The deny reason, or null for an allow; asserts each caller's exact output format. */
+function verdict(shape, out) {
+  if (shape === 'claude') {
+    if (out === '') return null;
+    assert.ok(!out.includes('"decision"'), 'a Claude caller never gets the agy shape');
+    const o = JSON.parse(out).hookSpecificOutput;
+    assert.equal(o.hookEventName, 'PreToolUse');
+    assert.equal(o.permissionDecision, 'deny');
+    return o.permissionDecisionReason;
+  }
+  const o = JSON.parse(out);
+  if (o.decision === 'allow') { assert.equal(out.trim(), '{"decision":"allow"}'); return null; }
+  assert.equal(o.decision, 'deny');
+  return o.reason;
+}
+
+const hubOf = (n, extra = '') => `MARK\n${extra}${'x'.repeat(n - 6 - extra.length)}\n`;
+
+for (const shape of Object.keys(SHAPES)) {
+  const S = SHAPES[shape];
+  const check = (root, payload) => verdict(shape, run(root, payload));
+
+  test(`${shape}: G1 CLAUDE.md and CLAUDE.local.md`, () => {
+    const root = makeRepo({ 'AGENTS.md': 'hub\n' }, { kit: true });
+    assert.match(check(root, S.write(root, 'CLAUDE.md', 'x')), /\.claude\/rules\/claude\.md/);
+    assert.match(check(root, S.write(root, 'CLAUDE.local.md', 'x')), /claude-md-and-agents-md/);
+    assert.match(check(root, S.write(root, 'sub/CLAUDE.md', 'x')), /\.claude\/rules\/claude\.md/);
+    assert.equal(check(root, S.write(root, '.claude/rules/claude.md', 'x')), null);
+    assert.equal(check(root, S.write(root, 'node_modules/p/CLAUDE.md', 'x')), null, 'vendored');
+    assert.equal(check(root, { ...S.write(root, 'x', 'y'), cwd: root, ...(shape === 'claude'
+      ? { tool_input: { file_path: join(root, '..', 'outside', 'CLAUDE.md'), content: 'x' } }
+      : { toolCall: { name: 'write_file', args: { Path: join(root, '..', 'outside', 'CLAUDE.md'), Content: 'x' } } }) }), null, 'outside the repo');
+  });
+
+  test(`${shape}: a relative path resolves against the payload cwd, never the process cwd`, () => {
+    const root = makeRepo({ 'AGENTS.md': 'hub\n' }, { kit: true });
+    const p = S.write(root, 'x', 'y');
+    if (shape === 'claude') p.tool_input.file_path = 'CLAUDE.md'; else p.toolCall.args.Path = 'CLAUDE.md';
+    assert.ok(check(root, p));
+  });
+
+  test(`${shape}: G2 budget`, () => {
+    const grow = makeRepo({ 'AGENTS.md': hubOf(23000) }, { kit: true });
+    assert.match(check(grow, S.edit(grow, 'AGENTS.md', 'MARK', `MARK${'y'.repeat(1000)}`)), /23900|bytes/);
+
+    const shrink = makeRepo({ 'AGENTS.md': `MARK\n${'z'.repeat(500)}\n${'x'.repeat(25494)}\n` }, { kit: true });
+    assert.equal(check(shrink, S.edit(shrink, 'AGENTS.md', 'z'.repeat(500), '')), null);
+
+    const fresh = makeRepo({ 'README.md': 'r' }, { kit: true });
+    assert.ok(check(fresh, S.write(fresh, 'AGENTS.md', hubOf(24500))), 'a new hub over budget');
+
+    const warn = makeRepo({ 'AGENTS.md': hubOf(21000) }, { kit: true });
+    assert.equal(check(warn, S.edit(warn, 'AGENTS.md', 'MARK', `MARK${'y'.repeat(1500)}`)), null, 'the 22,000 warning never denies');
+
+    const miss = makeRepo({ 'AGENTS.md': hubOf(23000) }, { kit: true });
+    assert.equal(check(miss, S.edit(miss, 'AGENTS.md', 'NOT THERE', 'y'.repeat(5000))), null, 'target not found');
+  });
+
+  test(`${shape}: G3 owned parts`, () => {
+    const hub = `# Title\n${BEGIN}\n- rule\n${END}\n`;
+    const settings = JSON.stringify({
+      model: 'x',
+      hooks: { PreToolUse: [{ matcher: 'Write|Edit|Bash|PowerShell', hooks: [{ type: 'command', command: 'node "${CLAUDE_PROJECT_DIR}/.agents/kit/guard.mjs"' }] }] },
+    }, null, 2);
+    const root = makeRepo({
+      'AGENTS.md': hub, '.claude/settings.json': settings, '.githooks/pre-commit': `#!/bin/sh\necho mine\nnode x ${MARKED}\n`,
+    }, { kit: true });
+    assert.match(check(root, S.edit(root, 'AGENTS.md', '- rule', '- other')), /sync/);
+    assert.equal(check(root, S.edit(root, 'AGENTS.md', '# Title', '# Better')), null);
+    assert.equal(check(root, S.edit(root, '.claude/settings.json', '"model": "x"', '"model": "x", "permissions": {}')), null);
+    assert.match(check(root, S.edit(root, '.claude/settings.json', 'guard.mjs', 'other.mjs')), /sync/);
+    assert.match(check(root, S.edit(root, '.githooks/pre-commit', `node x ${MARKED}`, `node y ${MARKED}`)), /sync/);
+    assert.equal(check(root, S.edit(root, '.githooks/pre-commit', 'echo mine', 'echo yours')), null);
+    assert.equal(check(root, S.write(root, 'AGENTS.md', `# New\n${BEGIN}\n- rule\n${END}\n`)), null, 'a full write that keeps the owned block');
+    assert.match(check(root, S.write(root, 'AGENTS.md', '# New\n')), /sync/, 'a full write that drops the block');
+  });
+
+  test(`${shape}: G4 shell bypass`, () => {
+    const root = makeRepo({ 'AGENTS.md': 'hub\n' }, { kit: true });
+    for (const c of ['git commit --no-verify -m x', 'git commit -nm "x"', '$env:HUSKY="0"; git push', 'git config core.hooksPath /tmp/h']) {
+      assert.match(check(root, S.sh(root, c)), /terminal/, c);
+    }
+    for (const c of ['git commit -m "fix: block --no-verify"', 'git push', 'git config core.hooksPath']) {
+      assert.equal(check(root, S.sh(root, c)), null, c);
+    }
+  });
+}
+
+test('garbage stdin allows in the agy form', () => {
+  const root = makeRepo({ 'AGENTS.md': 'hub\n' }, { kit: true });
+  assert.equal(run(root, 'not json').trim(), '{"decision":"allow"}');
+  assert.equal(run(root, '').trim(), '{"decision":"allow"}');
+  assert.equal(run(root, '{"x":1}').trim(), '{"decision":"allow"}');
+});
+
+test('a broken payload from a known caller allows in that caller\'s form', () => {
+  const root = makeRepo({ 'AGENTS.md': 'hub\n' }, { kit: true });
+  assert.equal(run(root, { tool_name: 'Write', tool_input: null }), '');
+  assert.equal(run(root, { toolCall: { name: 'write_file', args: null } }).trim(), '{"decision":"allow"}');
+});
+
+test('a malformed config.json fails open for budget and ownership but G1 still applies', () => {
+  const root = makeRepo({ 'AGENTS.md': hubOf(23000), '.agents/kit/config.json': '{nope' }, { kit: true });
+  assert.equal(verdict('claude', run(root, SHAPES.claude.edit(root, 'AGENTS.md', 'MARK', `MARK${'y'.repeat(1000)}`))), null);
+  assert.ok(verdict('claude', run(root, SHAPES.claude.write(root, 'CLAUDE.md', 'x'))));
+});
+
+test('Claude and agy hooks are told apart by shape, never by the decision they would print', () => {
+  const root = makeRepo({ 'AGENTS.md': 'hub\n' }, { kit: true });
+  const out = run(root, SHAPES.claude.write(root, 'CLAUDE.md', 'x'));
+  assert.ok(!out.includes('"decision"'));
+});
