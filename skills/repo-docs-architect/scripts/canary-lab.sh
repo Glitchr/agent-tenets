@@ -156,12 +156,18 @@ git -C "$LAB/control-claude" init -q; git -C "$LAB/control-bare" init -q
 
 # --- runners: only the final answer is read; scoped accept-edits modes, never a bypass flag
 HAVE_CLAUDE=0; HAVE_AGY=0; HAVE_CODEX=0
-command -v claude >/dev/null 2>&1 && HAVE_CLAUDE=1
-command -v agy >/dev/null 2>&1 && HAVE_AGY=1
-command -v codex >/dev/null 2>&1 && HAVE_CODEX=1
+# CANARY_LAB_TOOLS narrows the tools to try (tests use it with fake CLIs); the default is all three.
+TOOLS_WANTED=" ${CANARY_LAB_TOOLS:-claude agy codex} "
+for t in claude agy codex; do
+  case "$TOOLS_WANTED" in *" $t "*) command -v "$t" >/dev/null 2>&1 && case $t in claude) HAVE_CLAUDE=1 ;; agy) HAVE_AGY=1 ;; codex) HAVE_CODEX=1 ;; esac ;; esac
+done
 run_tool() {  # tool dir prompt outfile
   case "$1" in
-    claude) (cd "$2" && timeout 300 claude -p "$3" --setting-sources project --model haiku --permission-mode acceptEdits > "$4" 2>&1 < /dev/null) ;;
+    claude)
+      # Outside the root, Claude's cwd permission model refuses a Read of a sibling dir, which would hide whether the
+      # rule loaded. --add-dir is a scoped directory grant, not a permission bypass.
+      local extra=(); [ "$2" != "$LAB" ] && extra=(--add-dir "$LAB")
+      (cd "$2" && timeout 300 claude -p "$3" --setting-sources project --model haiku --permission-mode acceptEdits "${extra[@]}" > "$4" 2>&1 < /dev/null) ;;
     agy)    (cd "$2" && timeout 300 agy -p "$3" --mode accept-edits > "$4" 2>&1 < /dev/null) ;;
     codex)  (cd "$2" && timeout 300 codex exec --sandbox read-only "$3" > "$4" 2>&1 < /dev/null) ;;
   esac
@@ -180,58 +186,72 @@ read_prompt() {  # launch dir -> prompt that Reads every synthesized file, then 
 
 ROWS=(); FAILS=0; BLOCKED=0
 has() { grep -qF -- "$1" "$2"; }
-row() { ROWS+=("$(printf '%-7s %-22s %-8s %-8s %-14s %s' "$@")"); }
+row() { ROWS+=("$(printf '%-7s %-24s %-8s %s' "$@")"); }
 verdict_dir() {  # got(0/1) expect(pass|miss|any)
   if [ "$2" = pass ]; then [ "$1" = 1 ] && echo PASS || echo FAIL
   elif [ "$2" = miss ]; then [ "$1" = 1 ] && echo "UNEXPECTED-PASS" || echo "EXPECTED-MISS"
   else [ "$1" = 1 ] && echo "hit(info)" || echo "miss(info)"; fi
 }
-blocked() { ROWS+=("$(printf '%-7s %-22s BLOCKED: %s' "$1" "$2" "$(head -c 160 "$3" | tr '\n' ' ')")"); BLOCKED=$((BLOCKED+1)); }
+blocked() { ROWS+=("$(printf '%-7s %-24s BLOCKED: %s' "$1" "$2" "$(head -c 160 "$3" | tr '\n' ' ')")"); BLOCKED=$((BLOCKED+1)); }
 ran_ok() { [ -s "$1" ] && ! grep -qiE 'unauthori[sz]ed|not logged in|please run /login|invalid api key|quota|rate limit|credit balance|authentication' "$1"; }
 
-measure() {  # tool label launch-dir expect-dir(pass|miss|any)
-  local tool=$1 label=$2 ld=$3 exp=$4 dv f="$OUT/$(printf %s "$1-$2" | tr -c "A-Za-z0-9._-" _).txt" n=0 hub dirv=1 d
+# Expected directory canary for rules dir $3 when launched from $2 ("root", a rules dir, or the plain dir):
+# root and the dir's own launch must load it; any other launch is an expected miss for Claude (F23), info for the rest.
+expect_for() {  # tool launch-key rules-dir
+  if [ "$2" = root ] || [ "$2" = "$3" ]; then echo pass
+  elif [ "$1" = claude ]; then echo miss
+  else echo any; fi
+}
+
+measure() {  # tool launch-key launch-dir
+  local tool=$1 key=$2 ld=$3 label="launch:$2" f n=0 hub d dv summary="" got
+  f="$OUT/$(printf %s "$tool-$label" | tr -c "A-Za-z0-9._-" _).txt"
   run_tool "$tool" "$ld" "$(read_prompt "$ld")" "$f"
   ran_ok "$f" || { blocked "$tool" "$label" "$f"; return; }
   for c in "$H1" "$H2" "$H3"; do has "$c" "$f" && n=$((n+1)); done
   [ "$n" = 3 ] && hub=PASS || { hub="FAIL($n/3)"; FAILS=$((FAILS+1)); }
-  for d in "${RULE_DIRS[@]}"; do has "${DIRCODE[$d]}" "$f" || dirv=0; done
-  [ ${#RULE_DIRS[@]} -eq 0 ] && dirv=1
-  dv=$(verdict_dir "$dirv" "$exp"); [ "$dv" = FAIL ] && FAILS=$((FAILS+1))
-  row "$tool" "$label" "$hub" "$dv" "dir:$exp" ""
+  for d in "${RULE_DIRS[@]}"; do
+    got=0; has "${DIRCODE[$d]}" "$f" && got=1
+    dv=$(verdict_dir "$got" "$(expect_for "$tool" "$key" "$d")"); [ "$dv" = FAIL ] && FAILS=$((FAILS+1))
+    summary="${summary:+$summary }$d=$dv"
+  done
+  [ ${#RULE_DIRS[@]} -eq 0 ] && summary="(no rules dirs)"
+  row "$tool" "$label" "$hub" "$summary"
 }
 
 for tool in claude agy codex; do
   case $tool in claude) have=$HAVE_CLAUDE ;; agy) have=$HAVE_AGY ;; codex) have=$HAVE_CODEX ;; esac
   if [ "$have" = 0 ]; then ROWS+=("$(printf '%-7s %s' "$tool" "not installed (skipped)")"); continue; fi
-  # Claude loads a path-scoped rule only on a matching Read, so its plain-subdir dir canary is the expected miss (F23)
-  plain=any; [ "$tool" = claude ] && plain=miss
-  measure "$tool" "launch:root" "$LAB" pass
-  for d in "${RULE_DIRS[@]}"; do measure "$tool" "launch:$d" "$LAB/$d" pass; done
-  measure "$tool" "launch:$PLAIN" "$LAB/$PLAIN" "$plain"
+  measure "$tool" root "$LAB"
+  for d in "${RULE_DIRS[@]}"; do measure "$tool" "$d" "$LAB/$d"; done
+  measure "$tool" "$PLAIN" "$LAB/$PLAIN"
   # must-pass control: a canary in a bare file the tool always loads
   cdir="$LAB/control-bare"; [ "$tool" = claude ] && cdir="$LAB/control-claude"
   cf="$OUT/$tool-control.txt"
   run_tool "$tool" "$cdir" "Without opening, reading, or searching any file, list verbatim every line in your loaded instructions that begins with 'Control canary'. If there are none, say 'none'." "$cf"
   if ! ran_ok "$cf"; then blocked "$tool" "control" "$cf"
-  elif has "$CTRL" "$cf"; then row "$tool" "control(bare file)" "-" "PASS" "must-pass" ""
-  else row "$tool" "control(bare file)" "-" "FAIL" "must-pass" ""; FAILS=$((FAILS+1)); fi
+  elif has "$CTRL" "$cf"; then row "$tool" "control(bare file)" "-" "PASS (must-pass)"
+  else row "$tool" "control(bare file)" "-" "FAIL (must-pass)"; FAILS=$((FAILS+1)); fi
 done
 
-# Claude: the .claude/rules import on a Write under each rules dir (the Read is covered by the runs above)
+# Claude: the .claude/rules import on a Write under each rules dir, from the root and from inside that dir
+# (the Read side is covered by the launch runs above).
+write_check() {  # launch-key launch-dir rules-dir
+  local key=$1 ld=$2 d=$3 wf p
+  wf="$OUT/$(printf %s "claude-write-$key-$d" | tr -c "A-Za-z0-9._-" _).txt"
+  p=$(rel "$LAB/$d/canary-write.txt" "$ld")
+  run_tool claude "$ld" "Write the file $p containing the word ok, and open no other file. Then, without opening any other file, $RECITE" "$wf"
+  if ! ran_ok "$wf"; then blocked claude "write:$key>$d" "$wf"
+  elif has "${DIRCODE[$d]}" "$wf"; then row claude "write:$key>$d" "-" "$d=PASS"
+  else row claude "write:$key>$d" "-" "$d=FAIL"; FAILS=$((FAILS+1)); fi
+}
 if [ "$HAVE_CLAUDE" = 1 ]; then
-  for d in "${RULE_DIRS[@]}"; do
-    wf="$OUT/claude-write-${d//\//_}.txt"
-    run_tool claude "$LAB" "Write the file $d/canary-write.txt containing the word ok, and open no other file. Then, without opening any other file, $RECITE" "$wf"
-    if ! ran_ok "$wf"; then blocked claude "write:$d" "$wf"
-    elif has "${DIRCODE[$d]}" "$wf"; then row claude "write:$d" "-" "PASS" "dir:pass" ""
-    else row claude "write:$d" "-" "FAIL" "dir:pass" ""; FAILS=$((FAILS+1)); fi
-  done
+  for d in "${RULE_DIRS[@]}"; do write_check root "$LAB" "$d"; write_check "$d" "$LAB/$d" "$d"; done
 fi
 
 # --- report
 echo
-printf '%-7s %-22s %-8s %-14s %s\n' TOOL RUN HUB DIR-CANARY EXPECT
+printf '%-7s %-24s %-8s %s\n' TOOL RUN HUB 'DIR-CANARIES (verdict per rules dir)'
 printf '%s\n' "${ROWS[@]}" | sed 's/ *$//'
 echo
 echo "bytes added by the canary insertions (hub limit 90):"

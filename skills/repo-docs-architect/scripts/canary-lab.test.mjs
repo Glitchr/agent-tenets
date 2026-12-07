@@ -67,3 +67,81 @@ test('refuses a lab root inside the repo, so the repo is never written', { skip 
   assert.equal(res.status, 2, res.stderr);
   assert.equal(existsSync(join(r, 'lab')), false);
 });
+
+// --- expectation table, driven by fake CLIs on PATH (no real tool runs) ---
+
+// An ideal tool: the hub always loads; a directory canary loads only from the root or from inside its own dir
+// (everywhere with FAKE_LEAK, nowhere with FAKE_NODIR). It logs whether it ran at the lab root and with which flags.
+const FAKE_CLI = String.raw`#!/usr/bin/env bash
+if [ -f .canary-lab ]; then where=root; else where=sub; fi
+printf '%s %s args=%s\n' "$(basename "$0")" "$where" "$*" >> "$FAKE_LOG"
+case "$2" in *"Control canary"*) cat CLAUDE.md AGENTS.md 2>/dev/null | grep '^Control canary'; exit 0 ;; esac
+lab=$PWD; while [ ! -f "$lab/.canary-lab" ]; do p=$(dirname "$lab"); [ "$p" = "$lab" ] && exit 1; lab=$p; done
+grep -h '^Canary [0-9] of 3' "$lab/AGENTS.md"
+[ -n "\${FAKE_NODIR:-}" ] && exit 0
+while IFS= read -r f; do
+  d=$(dirname "\${f#$lab/}")
+  case "$PWD/" in "$lab/$d/"*) own=1 ;; *) own=0 ;; esac
+  if [ "$PWD" = "$lab" ] || [ "$own" = 1 ] || [ -n "\${FAKE_LEAK:-}" ]; then grep -h '^Canary ' "$f"; fi
+done < <(find "$lab" -mindepth 2 -name AGENTS.md -not -path '*/.agents/*' -not -path '*/control-*')
+exit 0
+`.split('\\${').join('${');
+
+function twoDirRepo() {
+  const r = temp('canary-repo2-');
+  mkdirSync(join(r, 'supabase'));
+  mkdirSync(join(r, 'src', 'api'), { recursive: true });
+  mkdirSync(join(r, '.claude', 'rules'), { recursive: true });
+  writeFileSync(join(r, 'AGENTS.md'), '# Hub\n\nline 1\nline 2\nline 3\n');
+  writeFileSync(join(r, 'supabase', 'AGENTS.md'), '# Supabase\n');
+  writeFileSync(join(r, 'src', 'api', 'AGENTS.md'), '# Api\n');
+  writeFileSync(join(r, '.claude', 'rules', 'supabase.md'), '---\npaths:\n  - "supabase/**"\n---\n@../../supabase/AGENTS.md\n');
+  writeFileSync(join(r, '.claude', 'rules', 'src-api.md'), '---\npaths:\n  - "src/api/**"\n---\n@../../src/api/AGENTS.md\n');
+  return r;
+}
+
+function fakeRun(env = {}) {
+  const bin = temp('canary-fakebin-');
+  for (const n of ['claude', 'agy']) writeFileSync(join(bin, n), FAKE_CLI, { mode: 0o755 });
+  const log = join(bin, 'calls.log');
+  writeFileSync(log, '');
+  const lab = join(temp('canary-fakelab-'), 'lab');
+  const res = spawnSync('bash', [SCRIPT, fwd(twoDirRepo()), fwd(lab)], {
+    encoding: 'utf8', windowsHide: true, timeout: 120000,
+    env: { ...process.env, PATH: `${bin}${process.platform === 'win32' ? ';' : ':'}${process.env.PATH}`, FAKE_LOG: fwd(log), CANARY_LAB_TOOLS: 'claude agy', ...env },
+  });
+  const line = (tool, run) => res.stdout.split('\n').find((l) => { const [t, r] = l.trim().split(/\s+/); return t === tool && r === run; }) ?? '';
+  return { res, line, calls: readFileSync(log, 'utf8').split('\n').filter(Boolean) };
+}
+
+test('expectations are per launch dir and per rules dir', { skip }, () => {
+  const { res, line, calls } = fakeRun();
+  assert.equal(res.status, 0, res.stdout + res.stderr);
+  const has = (l, ...parts) => parts.forEach((p) => assert.ok(l.includes(p), `${p} in: ${l}`));
+  has(line('claude', 'launch:root'), 'PASS', 'src/api=PASS', 'supabase=PASS');
+  has(line('claude', 'launch:supabase'), 'supabase=PASS', 'src/api=EXPECTED-MISS');
+  has(line('claude', 'launch:src/api'), 'src/api=PASS', 'supabase=EXPECTED-MISS');
+  has(line('claude', 'launch:canary-plain'), 'src/api=EXPECTED-MISS', 'supabase=EXPECTED-MISS');
+  has(line('agy', 'launch:supabase'), 'supabase=PASS', 'src/api=miss(info)');
+  has(line('agy', 'launch:canary-plain'), 'src/api=miss(info)', 'supabase=miss(info)');
+  has(line('claude', 'write:root>supabase'), 'supabase=PASS');
+  has(line('claude', 'write:src/api>src/api'), 'src/api=PASS');
+  // Claude outside the root gets the scoped dir grant; at the root it does not; no bypass flag anywhere
+  const claude = calls.filter((c) => c.startsWith('claude'));
+  assert.ok(claude.some((c) => c.startsWith('claude root')) && claude.filter((c) => c.startsWith('claude root')).every((c) => !c.includes('--add-dir')));
+  assert.ok(claude.filter((c) => c.startsWith('claude sub')).every((c) => c.includes('--add-dir')), claude.join('\n'));
+  assert.ok(calls.every((c) => !/dangerously|bypass/i.test(c)));
+});
+
+test('a tool that loads rules outside its dir is an UNEXPECTED-PASS, not a FAIL', { skip }, () => {
+  const { res, line } = fakeRun({ FAKE_LEAK: '1' });
+  assert.equal(res.status, 0, res.stdout + res.stderr);
+  assert.ok(line('claude', 'launch:canary-plain').includes('UNEXPECTED-PASS'));
+  assert.ok(line('agy', 'launch:canary-plain').includes('hit(info)'));
+});
+
+test('a missing directory canary where it must load is a FAIL and exits 1', { skip }, () => {
+  const { res, line } = fakeRun({ FAKE_NODIR: '1' });
+  assert.equal(res.status, 1, res.stdout + res.stderr);
+  assert.ok(line('claude', 'launch:root').includes('supabase=FAIL'));
+});
