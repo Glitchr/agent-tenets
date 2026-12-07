@@ -14,7 +14,7 @@ description: >-
   docstrings/inline comments, explaining one function, translating docs, or marketing content.
 ---
 
-# Repo Docs Architect
+# Agent Docs
 
 Turn a project's docs into a **hub-and-spoke** system that stays accurate and is cheap for an LLM to
 navigate, then install a small kit in the repo that keeps it that way:
@@ -272,7 +272,7 @@ The per-tool delivery the kit generates (measured 2026-12-07 with Claude Code 2.
 
 | Tool | Hub | Directory rules |
 |---|---|---|
-| Claude Code | native `AGENTS.md`, with no project `CLAUDE.md` or `CLAUDE.local.md` (either one switches the native load off); Claude-only notes in `.claude/rules/claude.md`; `claudeMdExcludes: ["**/node_modules/**"]` plus any other vendored directory that holds an `AGENTS.md` | native load when Claude Reads a file there; plus a generated `.claude/rules/<dir with / as ->.md` with `paths: ["<dir>/**"]` and an `@../../<dir>/AGENTS.md` import, which fires on Write. On Read both fire, an accepted duplicate. A session launched outside `<dir>` imports it only with approval |
+| Claude Code | native `AGENTS.md`, with no project `CLAUDE.md` or `CLAUDE.local.md` (either one switches the native load off); Claude-only notes in `.claude/rules/claude.md`; `claudeMdExcludes` with one `**/<dir>/**` entry per `vendored` pattern in `config.json` (default: `node_modules/`, `vendor/`, `dist/`, `.venv/`), which `sync` writes | native load when Claude Reads a file there; plus a generated `.claude/rules/<dir with / as ->.md` with `paths: ["<dir>/**"]` and an `@../../<dir>/AGENTS.md` import, which fires on Write. On Read both fire, an accepted duplicate. A session launched outside `<dir>` imports it only with approval |
 | agy CLI | native `AGENTS.md` | a generated `.agents/hooks.json` entry that runs `node kit/nested-agents.mjs <dir>...`: it denies the first touch of a file under a listed directory, once per conversation, with the rules as the reason |
 | Antigravity IDE | assumed the same as agy | assumed the same; the per-contributor canary confirms it |
 | Codex | native `AGENTS.md` | native, when launched inside `<dir>` |
