@@ -25,3 +25,21 @@ test('the ordinary rules still apply', async () => {
   assert.equal(await release('fix: a'), 'patch');
   assert.equal(await release('docs: a'), null);
 });
+
+// The release job renders notes with the same preset. conventional-changelog-conventionalcommits@10 needs
+// conventional-changelog-writer@9, while release-notes-generator@14 ships writer@8: the first CI release
+// computed 0.1.0 and then died in generateNotes. Keep the preset on a major the generator can render.
+test('the release notes render with the configured preset', async () => {
+  const { generateNotes } = await import('@semantic-release/release-notes-generator');
+  const [, notesOptions] = rc.plugins.find((p) => Array.isArray(p) && p[0] === '@semantic-release/release-notes-generator');
+  const notes = await generateNotes(notesOptions, {
+    cwd: process.cwd(),
+    commits: [{ hash: 'b'.repeat(40), message: 'feat(kit)!: a breaking feature' }, { hash: 'c'.repeat(40), message: 'fix: a fix' }],
+    lastRelease: { gitTag: 'v0.0.0', version: '0.0.0' },
+    nextRelease: { gitTag: 'v0.1.0', version: '0.1.0' },
+    options: { repositoryUrl: 'https://github.com/example/example.git' },
+    logger: { log() {} },
+  });
+  assert.match(notes, /a breaking feature/);
+  assert.match(notes, /a fix/);
+});
