@@ -2,7 +2,7 @@ import './testkit.mjs';
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { writeFileSync, mkdirSync, mkdtempSync } from 'node:fs';
+import { writeFileSync, mkdirSync, mkdtempSync, existsSync, cpSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,8 +13,10 @@ import { readText } from './lib/fsio.mjs';
 after(cleanup);
 const CLI = join(dirname(fileURLToPath(import.meta.url)), 'agent-docs.mjs');
 const HUB = '# Hub\n\n## Domains index\n\n## Laws\n';
+/** The kit installed in `root` (the CLI refuses to run from anywhere else); the skill's own copy when none is installed. */
+const installed = (root) => (existsSync(join(root, '.agents/kit/agent-docs.mjs')) ? join(root, '.agents/kit/agent-docs.mjs') : CLI);
 const cli = (root, ...args) => {
-  const r = spawnSync(process.execPath, [CLI, ...args], { cwd: root, encoding: 'utf8', windowsHide: true });
+  const r = spawnSync(process.execPath, [installed(root), ...args], { cwd: root, encoding: 'utf8', windowsHide: true });
   return { code: r.status, out: r.stdout, err: r.stderr, all: r.stdout + r.stderr };
 };
 const put = (root, rel, text) => { mkdirSync(join(root, rel, '..'), { recursive: true }); writeFileSync(join(root, rel), text); };
@@ -184,7 +186,7 @@ const CFG = JSON.stringify({ lawSections: ['Laws'] });
 const msgFile = (root, text) => { put(root, '.git/MSG', text); return '.git/MSG'; };
 const commitMsg = (root, text) => cli(root, 'commit-msg', msgFile(root, text));
 function lawRepo(extra = {}) {
-  return makeRepo({ 'AGENTS.md': lawHub(LAW_A, LAW_B), '.agents/kit/config.json': CFG, ...extra });
+  return makeRepo({ 'AGENTS.md': lawHub(LAW_A, LAW_B), '.agents/kit/config.json': CFG, ...extra }, { kit: true });
 }
 
 test('commit-msg: deleting a law line without a trailer exits 1 listing it, with the rerun text', () => {
@@ -279,7 +281,7 @@ test('commit-msg: an invalid config in the index fails closed', () => {
 });
 
 test('commit-msg: the first commit (no HEAD) exits 0', () => {
-  const root = makeRepo({ 'AGENTS.md': lawHub(LAW_A), '.agents/kit/config.json': CFG }, { commit: false });
+  const root = makeRepo({ 'AGENTS.md': lawHub(LAW_A), '.agents/kit/config.json': CFG }, { commit: false, kit: true });
   git(root, ['add', '-A']);
   assert.equal(commitMsg(root, 'init\n').code, 0);
 });
@@ -296,7 +298,7 @@ function staleRepo() {
     'AGENTS.md': HUB,
     'docs/architecture/db.md': '---\ncovers: ["supabase/**"]\n---\n# DB\n',
     'supabase/x.sql': 'select 1;\n',
-  });
+  }, { kit: true });
   git(root, ['branch', '-q', 'base']);
   git(root, ['config', 'branch.master.remote', '.']);
   git(root, ['config', 'branch.master.merge', 'refs/heads/base']);
@@ -347,7 +349,7 @@ test('stale: changing the spoke too clears it', () => {
 });
 
 test('stale: no upstream and no origin/HEAD skips with one line', () => {
-  const root = makeRepo({ 'AGENTS.md': HUB });
+  const root = makeRepo({ 'AGENTS.md': HUB }, { kit: true });
   const r = cli(root, 'stale');
   assert.equal(r.code, 0, r.all);
   assert.match(r.out, /skipped/);
@@ -362,26 +364,26 @@ function fakeHome(version) {
   return home;
 }
 const notice = (root, home) => {
-  const r = spawnSync(process.execPath, [CLI, 'version-notice'], {
+  const r = spawnSync(process.execPath, [installed(root), 'version-notice'], {
     cwd: root, encoding: 'utf8', windowsHide: true, env: { ...process.env, AGENT_DOCS_HOME: home },
   });
   return { code: r.status, out: r.stdout, err: r.stderr };
 };
 
 test('version-notice: a newer installed skill prints a systemMessage', () => {
-  const root = makeRepo({ 'AGENTS.md': HUB, '.agents/kit/VERSION': '2.0.0\n' });
+  const root = makeRepo({ 'AGENTS.md': HUB, '.agents/kit/VERSION': '2.0.0\n' }, { kit: true });
   const r = notice(root, fakeHome('2.1.0'));
   assert.equal(r.code, 0);
   assert.match(JSON.parse(r.out).systemMessage, /2\.1\.0/);
 });
 
 test('version-notice: compares as numbers, not strings', () => {
-  const root = makeRepo({ 'AGENTS.md': HUB, '.agents/kit/VERSION': '2.9.0\n' });
+  const root = makeRepo({ 'AGENTS.md': HUB, '.agents/kit/VERSION': '2.9.0\n' }, { kit: true });
   assert.match(JSON.parse(notice(root, fakeHome('2.10.0')).out).systemMessage, /2\.10\.0/);
 });
 
 test('version-notice: equal, older or malformed versions print nothing', () => {
-  const root = makeRepo({ 'AGENTS.md': HUB, '.agents/kit/VERSION': '2.0.0\n' });
+  const root = makeRepo({ 'AGENTS.md': HUB, '.agents/kit/VERSION': '2.0.0\n' }, { kit: true });
   for (const v of ['2.0.0', '1.9.9', 'banana', null]) {
     const r = notice(root, fakeHome(v));
     assert.equal(r.code, 0);
@@ -390,7 +392,7 @@ test('version-notice: equal, older or malformed versions print nothing', () => {
 });
 
 test('version-notice: .githooks with core.hooksPath unset prints a notice', () => {
-  const root = makeRepo({ 'AGENTS.md': HUB, '.agents/kit/VERSION': '2.0.0\n', '.githooks/pre-commit': '#!/bin/sh\n' });
+  const root = makeRepo({ 'AGENTS.md': HUB, '.agents/kit/VERSION': '2.0.0\n', '.githooks/pre-commit': '#!/bin/sh\n' }, { kit: true });
   const r = notice(root, fakeHome(null));
   assert.match(JSON.parse(r.out).systemMessage, /core\.hooksPath/);
 });
@@ -467,4 +469,38 @@ test('stale: files changed only upstream do not count (merge-base range)', () =>
   const r = cli(root, 'stale', '--strict');
   assert.equal(r.code, 0, r.all);
   assert.doesNotMatch(r.out, /db\.md/);
+});
+
+// ---- the CLI only runs as the kit installed at the repo toplevel ----
+test('the skill\'s own kit dir refuses to sync a repo it was not installed in', () => {
+  const root = makeRepo({ 'AGENTS.md': HUB });
+  const r = spawnSync(process.execPath, [CLI, 'sync'], { cwd: root, encoding: 'utf8', windowsHide: true });
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stderr, /not the one installed at the repo root/);
+  assert.match(r.stderr, /install-kit\.mjs/);
+  assert.equal(git(root, ['status', '--porcelain']), '');
+});
+
+test('a kit installed in a subdirectory refuses, so sync never writes the toplevel with the default config', () => {
+  const root = makeRepo({ 'AGENTS.md': HUB, 'pkg/README.md': 'x\n' });
+  const sub = join(root, 'pkg');
+  const nested = join(sub, '.agents/kit');
+  cpSync(dirname(CLI), nested, { recursive: true });
+  const n = spawnSync(process.execPath, [join(nested, 'agent-docs.mjs'), 'sync'], { cwd: sub, encoding: 'utf8', windowsHide: true });
+  assert.equal(n.status, 1, n.stdout + n.stderr);
+  assert.match(n.stderr, /not the one installed at the repo root/);
+  assert.equal(git(root, ['status', '--porcelain', '--', 'AGENTS.md']), '');
+});
+
+test('version-notice from a misplaced kit stays silent and exits 0', () => {
+  const root = makeRepo({ 'AGENTS.md': HUB, '.agents/kit/VERSION': '2.0.0\n', '.githooks/pre-commit': '#!/bin/sh\n' });
+  const r = spawnSync(process.execPath, [CLI, 'version-notice'], { cwd: root, encoding: 'utf8', windowsHide: true, env: { ...process.env, AGENT_DOCS_HOME: fakeHome('2.1.0') } });
+  assert.equal(r.status, 0);
+  assert.equal(r.stdout + r.stderr, '');
+});
+
+test('the installed kit at the toplevel runs, also from a subdirectory', () => {
+  const root = fresh({ 'sub/x.txt': 'x\n' });
+  const r = spawnSync(process.execPath, [join(root, '.agents/kit/agent-docs.mjs'), 'check'], { cwd: join(root, 'sub'), encoding: 'utf8', windowsHide: true });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
 });

@@ -11,6 +11,8 @@ import { normalizeEol } from '../kit/lib/text.mjs';
 import { DEFAULT_CONFIG } from '../kit/lib/config.mjs';
 import { ConfigError } from '../kit/lib/errors.mjs';
 import { writeText, remove } from '../kit/lib/fsio.mjs';
+import { repoRoot } from '../kit/lib/git.mjs';
+import { samePath } from '../kit/lib/kitroot.mjs';
 
 const SKILL = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const KIT = join(SKILL, 'kit');
@@ -104,8 +106,21 @@ function runKit(repo, args) {
   return r.status ?? 1;
 }
 
+/** The kit resolves everything from the git toplevel, so it may only be installed at one. */
+function assertToplevel(repo) {
+  let top;
+  try { top = repoRoot(repo); } catch {
+    throw new ConfigError(`${repo} is not a git repository; run \`git init\` there, or pass the repo's top directory`);
+  }
+  if (!samePath(top, repo)) {
+    throw new ConfigError(`${repo} is not the top of its git repository (${top}): the kit would install here, but \`sync\` would write to ${top} with the default config. `
+      + `Run \`install-kit.mjs ${top} --profile lite|full\` instead`);
+  }
+}
+
 function main(argv) {
   const { repo, profile, tools } = parseArgs(argv);
+  assertToplevel(repo);
   const kitDest = join(repo, '.agents', 'kit');
   const configPath = join(kitDest, 'config.json');
   const hasConfig = existsSync(configPath);

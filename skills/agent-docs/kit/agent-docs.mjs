@@ -18,6 +18,7 @@ import { versionNotice } from './lib/versionnotice.mjs';
 import { planSync, applySync } from './lib/sync.mjs';
 import { runChecks } from './lib/checks.mjs';
 import { detectHusky } from './lib/ownership.mjs';
+import { misplacedKit } from './lib/kitroot.mjs';
 
 const CONFIG = '.agents/kit/config.json';
 const USAGE = 'usage: agent-docs.mjs sync | check [--staged] [--fix] [--hook] [--skill <skillKitDir>] | commit-msg <msgfile> | stale [--strict] | version-notice';
@@ -169,5 +170,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     out: (s) => process.stdout.write(`${s}\n`),
     err: (s) => process.stderr.write(`${s}\n`),
   };
-  runEntry(command, () => runCli(argv, io), { mode, version: kitVersion(), io });
+  // Only the kit installed at the repo toplevel may run: everything below resolves from the toplevel and
+  // its config, so a copy elsewhere (the skill's own dir, a nested install) would act on the wrong repo.
+  const run = () => {
+    const misplaced = misplacedKit(dirname(fileURLToPath(import.meta.url)), process.cwd());
+    if (misplaced === null) return runCli(argv, io);
+    if (mode === 'silent') return 0;
+    io.err(`agent-docs: ${misplaced}`);
+    return 1;
+  };
+  runEntry(command, run, { mode, version: kitVersion(), io });
 }

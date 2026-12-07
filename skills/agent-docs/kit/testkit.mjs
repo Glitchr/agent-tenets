@@ -4,7 +4,7 @@ for (const k of ['GIT_DIR', 'GIT_INDEX_FILE', 'GIT_WORK_TREE', 'GIT_PREFIX', 'GI
   delete process.env[k];
 }
 
-import { mkdtempSync, mkdirSync, writeFileSync, copyFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, copyFileSync, rmSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -47,6 +47,7 @@ export function makeRepo(files, { commit = true, husky = false, kit = false } = 
   if (kit) {
     for (const rel of shippedFiles(KIT_DIR)) {
       const dest = join(root, '.agents', 'kit', rel);
+      if (existsSync(dest)) continue; // a file the caller supplied (a VERSION fixture) wins
       mkdirSync(dirname(dest), { recursive: true });
       copyFileSync(join(KIT_DIR, rel), dest);
     }

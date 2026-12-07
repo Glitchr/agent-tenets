@@ -181,3 +181,21 @@ test('an untracked symlink to a directory does not crash the changed-files snaps
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.doesNotMatch(r.stderr, /EISDIR/);
 });
+
+test('install into a subdirectory of a repo refuses and writes nothing', () => {
+  const repo = makeRepo({ 'pkg/README.md': '# x\n' });
+  const r = node(INSTALL, [join(repo, 'pkg'), '--profile', 'lite'], SKILL);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /not the top of its git repository/);
+  assert.match(r.stderr, /install-kit\.mjs/);
+  assert.equal(existsSync(join(repo, 'pkg/.agents')), false);
+  assert.equal(existsSync(join(repo, '.agents')), false);
+});
+
+test('install into a directory that is not a git repository refuses', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'agent-docs-nogit-'));
+  const r = node(INSTALL, [dir, '--profile', 'lite'], SKILL);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /not a git repository|not the top of its git repository/);
+  assert.equal(existsSync(join(dir, '.agents')), false);
+});
