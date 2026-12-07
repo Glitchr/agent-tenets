@@ -99,3 +99,38 @@ export function ignoredPaths(root, paths) {
   if (r.status !== 0 && r.status !== 1) throw new Error(`git check-ignore failed (${r.status}): ${(r.stderr || '').trim()}`);
   return nul(r.stdout);
 }
+
+function gitBytes(root, args, input) {
+  const r = spawnSync('git', ['-C', root, ...args], { input, maxBuffer: 1 << 30, windowsHide: true });
+  if (r.error) throw r.error;
+  if (r.status !== 0) throw new Error(`git ${args.join(' ')} failed (${r.status}): ${String(r.stderr || '').trim()}`);
+  return r.stdout;
+}
+
+/**
+ * Index content of `paths` as an array aligned with it, in two git processes however many paths there
+ * are (`git show` per path costs one spawn each). null: not a staged file, or larger than `maxBytes`.
+ */
+export function stagedTexts(root, paths, { maxBytes = Infinity } = {}) {
+  if (paths.length === 0) return [];
+  const sha = new Map();
+  for (const entry of nul(git(root, ['ls-files', '-s', '-z']))) {
+    const m = /^(\d+) ([0-9a-f]+) 0\t(.*)$/s.exec(entry);
+    if (m && m[1] !== '160000') sha.set(m[3], m[2]);
+  }
+  const wanted = [...new Set(paths.map((p) => sha.get(p)).filter(Boolean))];
+  const texts = new Map();
+  if (wanted.length) {
+    const sizes = gitBytes(root, ['cat-file', '--batch-check'], `${wanted.join('\n')}\n`).toString('utf8').split('\n');
+    const small = wanted.filter((_, i) => Number(sizes[i].split(' ')[2]) <= maxBytes);
+    const buf = small.length ? gitBytes(root, ['cat-file', '--batch'], `${small.join('\n')}\n`) : Buffer.alloc(0);
+    let pos = 0;
+    for (const id of small) {
+      const nl = buf.indexOf(10, pos);
+      const size = Number(buf.subarray(pos, nl).toString('utf8').split(' ')[2]);
+      texts.set(id, buf.subarray(nl + 1, nl + 1 + size).toString('utf8'));
+      pos = nl + 1 + size + 1;
+    }
+  }
+  return paths.map((p) => texts.get(sha.get(p)) ?? null);
+}

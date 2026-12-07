@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   git, repoRoot, trackedFiles, workingFiles, treeFiles, showFile, unstagedPaths,
-  upstreamRange, rangeFiles, indexModes, setIndexMode, rangeTrailers, configGet,
+  upstreamRange, rangeFiles, indexModes, setIndexMode, rangeTrailers, configGet, stagedTexts,
 } from './git.mjs';
 import { readText, writeText, remove } from './fsio.mjs';
 
@@ -204,4 +204,12 @@ test('rangeFiles diffs from the merge-base: upstream-only changes are not listed
   git(root, ['add', '-A']);
   git(root, ['commit', '-q', '-m', 'mine']);
   assert.deepEqual(rangeFiles(root, 'base..HEAD'), ['mine.md']);
+});
+
+test('stagedTexts reads the index content of many paths in one batch; absent and oversized paths come back null', () => {
+  const root = makeRepo({ 'a.js': 'staged a\n', 'b.js': 'ñ b\n', 'big.js': 'x'.repeat(5000), 'n.bin': 'a\0b' });
+  writeFileSync(join(root, 'a.js'), 'unstaged a\n');
+  const out = stagedTexts(root, ['a.js', 'b.js', 'big.js', 'n.bin', 'nope.js'], { maxBytes: 1000 });
+  assert.deepEqual(out, ['staged a\n', 'ñ b\n', null, 'a\0b', null]);
+  assert.deepEqual(stagedTexts(root, []), []);
 });

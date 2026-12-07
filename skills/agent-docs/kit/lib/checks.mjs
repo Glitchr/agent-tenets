@@ -29,11 +29,14 @@ export function withoutBlock(text) {
 }
 
 /** `name` as a whole word in any tracked non-markdown source file outside `docs/`; texts load once, lazily. */
-function sourceLookup({ tracked, read }) {
+function sourceLookup({ tracked, read, readMany }) {
   let texts = null;
   return (id) => {
-    texts ??= tracked.filter((p) => !p.endsWith('.md') && !p.startsWith('docs/')).map((p) => read(p) ?? '')
-      .filter((t) => t.length < SOURCE_LIMIT && !t.includes('\0'));
+    const paths = tracked.filter((p) => !p.endsWith('.md') && !p.startsWith('docs/'));
+    // `readMany` (the staged view) reads them all in one batch. A file over 3x the limit is already over
+    // it in characters (UTF-8 takes at most 3 bytes per UTF-16 unit), so it is skipped unread.
+    texts ??= (readMany ? readMany(paths, { maxBytes: 3 * SOURCE_LIMIT }) : paths.map((p) => read(p)))
+      .map((t) => t ?? '').filter((t) => t.length < SOURCE_LIMIT && !t.includes('\0'));
     const re = new RegExp(`(?<![\\w$])${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w$])`);
     return texts.some((t) => re.test(t));
   };
@@ -195,7 +198,7 @@ function s1(ctx, skillKitDir, dirs) {
 }
 
 /**
- * Run the checks. ctx = {root, config, tracked, read}; `profile` 'lite' runs K1-K4, K7, K9, K10.
+ * Run the checks. ctx = {root, config, tracked, read, readMany?}; `profile` 'lite' runs K1-K4, K7, K9, K10.
  * `skillKitDir` switches K9 to the skill's manifest for the repo's kit VERSION and adds S1.
  */
 export function runChecks(ctx, { profile, skillKitDir } = {}) {

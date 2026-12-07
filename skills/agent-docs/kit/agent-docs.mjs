@@ -9,7 +9,7 @@ import { readText } from './lib/fsio.mjs';
 import { readFileSync } from 'node:fs';
 import {
   git, repoRoot, trackedFiles, workingFiles, showFile, unstagedPaths, indexModes, setIndexMode,
-  upstreamRange, rangeFiles, rangeTrailers,
+  upstreamRange, rangeFiles, rangeTrailers, stagedTexts,
 } from './lib/git.mjs';
 import { frontmatter } from './lib/text.mjs';
 import { staleSpokes } from './lib/stale.mjs';
@@ -43,6 +43,7 @@ function view(root, staged) {
   return {
     files: staged ? trackedFiles(root) : workingFiles(root),
     read: staged ? (rel) => showFile(root, ':', rel) : (rel) => readText(root, rel),
+    readMany: staged ? (paths, opts) => stagedTexts(root, paths, opts) : undefined,
   };
 }
 
@@ -81,7 +82,7 @@ function fix(root, config, v, io) {
 function check(root, config, opts, io) {
   if (opts.fix && !fix(root, config, view(root, opts.staged), io)) return 1;
   const v = view(root, opts.staged);
-  const findings = runChecks({ root, config, tracked: v.files, read: v.read },
+  const findings = runChecks({ root, config, tracked: v.files, read: v.read, readMany: v.readMany },
     { profile: config.profile, skillKitDir: opts.skill ?? undefined });
   for (const x of findings) io.out(`${x.id} ${x.level}: ${x.message} \u2192 ${x.fix}`);
   return findings.some((x) => x.level === 'error') ? 1 : 0;

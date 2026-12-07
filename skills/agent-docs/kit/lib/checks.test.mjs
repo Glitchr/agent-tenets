@@ -6,7 +6,7 @@ import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { makeRepo, cleanup } from '../testkit.mjs';
-import { git, workingFiles, trackedFiles, showFile, indexModes } from './git.mjs';
+import { git, workingFiles, trackedFiles, showFile, indexModes, stagedTexts } from './git.mjs';
 import { readText } from './fsio.mjs';
 import { parseConfig, DEFAULT_CONFIG } from './config.mjs';
 import { planSync, applySync } from './sync.mjs';
@@ -212,4 +212,28 @@ test('K9 errors on an empty or garbage manifest', () => {
   const f = run(root).filter((x) => x.id === 'K9');
   assert.equal(f.length, 1);
   assert.match(f[0].message, /no entries/);
+});
+
+test('K5 staged: sources are read in one batch, and the findings match the working tree', () => {
+  const doc = `${SPOKE}\nUse \`fn_x()\`, \`bigid()\`, \`binid()\`, \`$dollar()\`, \`wide_ñ()\`, \`absent_one()\`, \`Cls.method()\`.\n`;
+  const root = synced({
+    'docs/architecture/a.md': doc,
+    'src/x.ts': 'const fn_x = 1; const $dollar = 2; const wide_ñ = 3;\n',
+    'src/big.ts': `${'//\n'.repeat(400000)} bigid\n`,
+    'src/bin.dat': 'binid\0',
+    'src/m.ts': 'class Cls { method() {} }\n',
+  });
+  git(root, ['add', '-A']);
+  const working = run(root).filter((x) => x.id === 'K5');
+  const reads = [];
+  const ctx = ctxFor(root, cfgFor(), true);
+  const read = ctx.read;
+  ctx.read = (r) => { if (r.startsWith('src/')) throw new Error(`per-file read of ${r}`); return read(r); };
+  ctx.readMany = (paths) => { reads.push(paths.length); return stagedTexts(root, paths, { maxBytes: 3 << 20 }); };
+  const staged = runChecks(ctx, { profile: 'full' }).filter((x) => x.id === 'K5');
+  assert.deepEqual(staged, working);
+  assert.equal(working.length, 3, JSON.stringify(working));
+  assert.equal(reads.length, 1);
+  put(root, 'src/x.ts', 'nothing\n');
+  assert.deepEqual(runChecks(ctx, { profile: 'full' }).filter((x) => x.id === 'K5'), working);
 });
