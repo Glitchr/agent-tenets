@@ -102,7 +102,7 @@ In upgrade mode, raise each of these flags you find and get the owner's approval
 
 Record each flag and its disposition for the upgrade report (step 14).
 
-If the tool refuses a write under `.claude/` or `.git/` (a headless run treats these paths as sensitive), do not work around it. List the exact pending write in `docs/agents/upgrade-report.md` (the path plus the exact text of each line to add or remove, not a reference to it) and tell the owner.
+If the tool refuses a write under `.claude/` or `.git/` (a headless run treats these paths as sensitive), do not work around it. List the exact pending write in `docs/agents/upgrade-report.md` (the path plus the exact text of each line to add or remove, not a reference to it) and tell the owner. Never hand-write files the kit owns, such as `.claude/settings.json` or `.claude/rules/<dir>.md`; `sync` writes them.
 
 ### 1. Agree the structure and the tools (don't assume)
 
@@ -206,10 +206,11 @@ you made up.
 **Overflow**, when the hub exceeds the budget, in this order:
 
 1. Rewrite over-long lines into law-line format and move the explanation to the spoke.
-2. Move level-2 law lines into their directory's `AGENTS.md` (step 8), starting with the directory that
-   has the most level-2 bytes in the hub. Record in the hub which directories carry their own rules.
-   State the accepted risk there: a Codex session launched at the root, an agy session whose hook failed,
-   a Claude session launched in a third directory, and a change made through a shell command may miss them.
+2. Drop the hub's copy of the level-2 law lines (their rules already live in the directory `AGENTS.md`, step 8),
+   starting with the directory that has the most level-2 bytes in the hub. Record in the hub which
+   directories carry their own rules. State the accepted risk there: a Codex session launched at the root, an
+   agy session whose hook failed, a Claude session launched in a third directory, and a change made through a
+   shell command may miss them.
 3. If level-1 lines alone still exceed the budget, stop and ask the owner which rules to demote.
 
 Add the **README callout** too (one line near the top: "Contributors and AI agents: read `AGENTS.md`
