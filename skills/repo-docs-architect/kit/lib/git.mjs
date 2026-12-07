@@ -86,3 +86,14 @@ export function rangeTrailers(root, range, key) {
 export function configGet(root, key) {
   try { return git(root, ['config', '--get', key]).trim(); } catch { return null; }
 }
+
+/** Paths of `paths` that a .gitignore or info/exclude rule matches, tracked or not (exit 1 = none). */
+export function ignoredPaths(root, paths) {
+  if (paths.length === 0) return [];
+  const r = spawnSync('git', ['-C', root, 'check-ignore', '--no-index', '-z', '--stdin'], {
+    encoding: 'utf8', input: paths.join('\0') + '\0', windowsHide: true,
+  });
+  if (r.error) throw r.error;
+  if (r.status !== 0 && r.status !== 1) throw new Error(`git check-ignore failed (${r.status}): ${(r.stderr || '').trim()}`);
+  return nul(r.stdout);
+}
