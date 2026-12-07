@@ -11,6 +11,13 @@ const deny = [
   'git commit -n',
   'git -c core.hooksPath=/dev/null commit',
   'HUSKY=0 git push',
+  'AGENT_DOCS_TEST_THROW=1 git commit -m x',
+  "$env:AGENT_DOCS_TEST_THROW='1'; git commit -m x",
+  'export AGENT_DOCS_TEST_THROW=1 && git commit -m x',
+  'env AGENT_DOCS_TEST_THROW=1 git commit -m x',
+  'git commit -m x AGENT_DOCS_TEST_THROW=1',
+  'Set-Item env:AGENT_DOCS_TEST_THROW 1',
+  "[Environment]::SetEnvironmentVariable('AGENT_DOCS_TEST_THROW','1')",
   '$env:HUSKY=0; git push',
   "$env:HUSKY = '0'; git commit -m x",
   '$env:HUSKY="0"; git push',
@@ -62,6 +69,7 @@ const deny = [
   'New-Item -Path Env: -Name HUSKY -Value 0',
 ];
 const allow = [
+  'grep -rn AGENT_DOCS_TEST_THROW kit/',
   'git commit -m "fix: block --no-verify"',
   'git commit -mnote',
   "git commit -m 'HUSKY=0 is banned' --amend",

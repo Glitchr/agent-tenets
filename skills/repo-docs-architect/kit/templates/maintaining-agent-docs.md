@@ -62,7 +62,7 @@ The guard (G1-G4) denies, as an agent writes, a `CLAUDE.md`, an edit that pushes
 
 ## Bypassing hooks
 
-Agents never bypass the git hooks (`--no-verify`, `HUSKY=0`, changing `core.hooksPath`). A bypass is the owner's, run in their own terminal. The guard that blocks agent bypasses is best effort (it parses commands, so `eval` or variable indirection can slip past it); the git hooks plus CI are the backstop.
+Agents never bypass the git hooks (`--no-verify`, `HUSKY=0`, changing `core.hooksPath`). A bypass is the owner's, run in their own terminal. The guard that blocks agent bypasses is best effort (it parses commands, so `eval` or variable indirection can slip past it); the git hooks plus CI are the backstop. `AGENT_DOCS_TEST_THROW` exists for the kit's own tests only; the guard denies it on git calls like `HUSKY=0`.
 
 ## Claude launch directory
 

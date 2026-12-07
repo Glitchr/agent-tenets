@@ -135,6 +135,8 @@ function leadingAssignments(tokens) {
 
 const envReason = (name, value) => {
   if (/^HUSKY$/i.test(name) && value === '0') return 'HUSKY=0 turns the git hooks off.';
+  // the kit's test-only switch makes every entry script fail open, which skips the hooks the same way
+  if (/^AGENT_DOCS_TEST_THROW$/i.test(name) && value === '1') return 'AGENT_DOCS_TEST_THROW=1 makes the kit checks fail open, which skips the git hooks.';
   if (GIT_CONFIG_ENV.test(name)) return `setting ${name} overrides git config, including core.hooksPath.`;
   return null;
 };

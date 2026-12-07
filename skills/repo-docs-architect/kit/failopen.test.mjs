@@ -78,7 +78,7 @@ test('runEntry: fn return value becomes the exit code; a throwing fallback is sw
 test('check --hook with AGENT_DOCS_TEST_THROW: exit 0 and the version-stamped stderr line', () => {
   const r = cli(repo(), ['check', '--hook'], { AGENT_DOCS_TEST_THROW: '1' });
   assert.equal(r.code, 0);
-  assert.match(r.err, new RegExp(`^agent-docs ${VERSION.replace(/\./g, '\.')}: internal error, check skipped:`));
+  assert.match(r.err, new RegExp(`^agent-docs ${VERSION.replace(/\./g, '\\.')}: internal error, check skipped:`));
   assert.equal(r.err.trim().split('\n').length, 1);
 });
 
