@@ -17,6 +17,7 @@ export const DEFAULT_CONFIG = Object.freeze({
   referenceCheck: 'warn',
   referenceAllowlist: [],
   ci: 'none',
+  rulesChangedTrailer: 'required',
 });
 
 const fail = (what) => new ConfigError(`fix \`${CONFIG_PATH}\`: ${what}`);
@@ -35,6 +36,7 @@ const SCALAR_CHECKS = {
   referenceCheck: [(v) => v === 'warn' || v === 'error', '"warn" or "error"'],
   referenceAllowlist: [isStringArray, 'an array of strings'],
   ci: [(v) => v === 'none' || v === 'github', '"none" or "github"'],
+  rulesChangedTrailer: [(v) => v === 'required' || v === 'off', '"required" or "off"'],
 };
 
 /** Merge `text` (the raw config.json, or null when absent) over the defaults. Throws ConfigError. */

@@ -293,6 +293,13 @@ test('commit-msg: the lite profile exits 0', () => {
   assert.equal(commitMsg(root, 'drop b\n').code, 0);
 });
 
+test('commit-msg: rulesChangedTrailer "off" lets a full-profile removal through without a trailer', () => {
+  const root = lawRepo({ '.agents/kit/config.json': JSON.stringify({ lawSections: ['Laws'], rulesChangedTrailer: 'off' }) });
+  put(root, 'AGENTS.md', lawHub(LAW_A));
+  git(root, ['add', '-A']);
+  assert.equal(commitMsg(root, 'drop b\n').code, 0);
+});
+
 function staleRepo() {
   const root = makeRepo({
     'AGENTS.md': HUB,

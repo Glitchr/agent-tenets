@@ -25,8 +25,15 @@ test('parseConfig(null) equals the defaults with kitVersion from kit/VERSION', (
     budget: { maxLines: 200, maxBytes: 23900, warnBytes: 22000, codexChainBytes: 32768 },
     vendored: ['node_modules/', 'vendor/', 'dist/', '.venv/'],
     lawSections: [], lawLineMaxChars: 300, staleness: 'warn',
-    referenceCheck: 'warn', referenceAllowlist: [], ci: 'none',
+    referenceCheck: 'warn', referenceAllowlist: [], ci: 'none', rulesChangedTrailer: 'required',
   });
+});
+
+test('rulesChangedTrailer: "required" or "off"', () => {
+  assert.equal(parseConfig('{"rulesChangedTrailer":"off"}').rulesChangedTrailer, 'off');
+  for (const bad of ['true', '"on"', '""']) {
+    assert.throws(() => parseConfig(`{"rulesChangedTrailer":${bad}}`), /"required" or "off"/);
+  }
 });
 
 test('parseConfig returns a copy, not the shared defaults', () => {
