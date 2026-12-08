@@ -124,7 +124,7 @@ The installer writes these into your repo, and you commit them:
 
 | Path | What it is |
 | --- | --- |
-| `.agents/kit/` | the kit: 28 files, about 170 KB, no dependencies beyond Node |
+| `.agents/kit/` | the kit: 29 files, about 170 KB, no dependencies beyond Node |
 | `.agents/kit/config.json` | your settings: profile, budgets, tools, reference check |
 | `.claude/settings.json` | a `PreToolUse` guard on Write, Edit and shell calls, a `SessionStart` version notice, and `claudeMdExcludes` for vendored directories |
 | `.agents/hooks.json` | the same guard for agy, plus directory-rule delivery (only with `--tools agy`) |
@@ -132,6 +132,7 @@ The installer writes these into your repo, and you commit them:
 | `AGENTS.md` | a short block between `<!-- agent-docs:begin -->` and `<!-- agent-docs:end -->` |
 | `docs/agents/maintaining-agent-docs.md` | how to maintain the docs, for humans and agents |
 | `.gitattributes` | LF line endings for the hook files |
+| `.github/workflows/agent-docs.yml` | opt-in: a GitHub Actions check on pull requests, written only when `config.json` sets `"ci": "github"` |
 
 Cost: the guard starts one Node process per Write, Edit or shell call. On a Windows laptop that took
 150 to 200 ms per call, about 80 ms of it Node's own startup. Read calls run nothing.
@@ -139,7 +140,8 @@ Cost: the guard starts one Node process per Write, Edit or shell call. On a Wind
 To remove the kit, do it yourself rather than through an agent, because the guard blocks agents from
 editing kit-owned files. In one commit, delete `.agents/kit/`, the lines ending in `# agent-docs` in
 your git hooks, the kit's entries in `.claude/settings.json` and `.agents/hooks.json`, the
-`agent-docs` block in `AGENTS.md` and the `# agent-docs` section of `.gitattributes`. The hook line has
+`agent-docs` block in `AGENTS.md`, the `# agent-docs` section of `.gitattributes` and, if you turned CI
+on, `.github/workflows/agent-docs.yml`. The hook line has
 to go in the same commit as the kit: while HEAD still has the kit, the hook refuses a commit that lacks
 it. Your hub and spokes are plain Markdown and stay.
 

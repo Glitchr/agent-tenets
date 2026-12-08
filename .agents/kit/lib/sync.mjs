@@ -5,11 +5,11 @@ import { writeText, remove } from './fsio.mjs';
 import { SyncError } from './errors.mjs';
 import { directoryRules, adapterName, adapterCollisions } from './discover.mjs';
 import {
-  adapterFile, applyManagedBlock, docsRulesBlock, gitHookLines, maintainingDoc,
+  adapterFile, applyManagedBlock, docsRulesBlock, gitHookLines, maintainingDoc, ciWorkflow,
 } from './generate.mjs';
 import {
-  detectHusky, ownedPart, isOwnedGroup, excludePatterns, parseJsonFile, isGenerated,
-  MARK, GITATTRIBUTES_RULE, OWNED_GROUP_PREFIX,
+  detectHusky, ownedPart, isOwnedGroup, excludePatterns, parseJsonFile, isGenerated, isGeneratedYaml,
+  MARK, GITATTRIBUTES_RULE, OWNED_GROUP_PREFIX, CI_WORKFLOW,
 } from './ownership.mjs';
 
 const MAINTAINING = 'docs/agents/maintaining-agent-docs.md';
@@ -159,7 +159,16 @@ export function planSync({ root, config, files, read, modes }) {
 
   const docCur = read(MAINTAINING);
   if (docCur !== null && !isGenerated(docCur)) throw new SyncError(`rename ${MAINTAINING}, then rerun \`sync\``);
-  consider(MAINTAINING, maintainingDoc({ version: config.kitVersion, profile: config.profile }));
+  consider(MAINTAINING, maintainingDoc({ version: config.kitVersion, profile: config.profile, ci: config.ci }));
+
+  // the opt-in CI workflow (2.1.0): written whole for ci "github", deleted when generated and ci is off
+  const ciCur = read(CI_WORKFLOW);
+  if (config.ci === 'github') {
+    if (ciCur !== null && !isGeneratedYaml(ciCur)) throw new SyncError(`rename ${CI_WORKFLOW}, then rerun \`sync\``);
+    consider(CI_WORKFLOW, ciWorkflow());
+  } else if (ciCur !== null && isGeneratedYaml(ciCur)) {
+    deletes.push(CI_WORKFLOW);
+  }
 
   const hub = read('AGENTS.md');
   if (hub !== null) {

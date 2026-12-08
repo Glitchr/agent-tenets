@@ -25,7 +25,7 @@ test('parseConfig(null) equals the defaults with kitVersion from kit/VERSION', (
     budget: { maxLines: 200, maxBytes: 23900, warnBytes: 22000, codexChainBytes: 32768 },
     vendored: ['node_modules/', 'vendor/', 'dist/', '.venv/'],
     lawSections: [], lawLineMaxChars: 300, staleness: 'warn',
-    referenceCheck: 'warn', referenceAllowlist: [],
+    referenceCheck: 'warn', referenceAllowlist: [], ci: 'none',
   });
 });
 
@@ -85,4 +85,10 @@ test('inherited Object.prototype names are unknown keys, not config keys', () =>
   assert.deepEqual(a, DEFAULT_CONFIG);
   assert.deepEqual(b, DEFAULT_CONFIG);
   assert.equal(err, 'agent-docs: unknown config key constructor\nagent-docs: unknown config key budget.toString\n');
+});
+
+test('ci: "none" by default, "github" accepted, anything else is a ConfigError naming the key', () => {
+  assert.equal(parseConfig('{}').ci, 'none');
+  assert.equal(parseConfig('{"ci": "github"}').ci, 'github');
+  assert.throws(() => parseConfig('{"ci": "gitlab"}'), (e) => e instanceof ConfigError && /ci must be "none" or "github"/.test(e.message));
 });

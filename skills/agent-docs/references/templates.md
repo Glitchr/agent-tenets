@@ -216,7 +216,8 @@ repo's source of truth; people and agents edit it. Step 9 sets `lawSections`, an
   "lawLineMaxChars": 300,
   "staleness": "warn",
   "referenceCheck": "warn",
-  "referenceAllowlist": []
+  "referenceAllowlist": [],
+  "ci": "none"
 }
 ```
 
@@ -228,6 +229,8 @@ repo's source of truth; people and agents edit it. Step 9 sets `lawSections`, an
 - `staleness`: `warn` prints stale spokes on push; `strict` fails the push.
 - `referenceCheck`: `warn` until `check` runs clean, then `error` (step 9).
 - `referenceAllowlist`: references K5 should skip.
+- `ci`: `none`, or `github` to have `sync` write `.github/workflows/agent-docs.yml`, which runs the
+  checks on pull requests (step 9). Only the owner turns it off; the guard denies an agent that tries.
 
 ## `docs/agents/enforcement-backlog.md` (level-0 rules)
 

@@ -5,11 +5,12 @@ import { join } from 'node:path';
 import { normalizeEol, frontmatter } from './text.mjs';
 import { configGet } from './git.mjs';
 import { SyncError } from './errors.mjs';
-import { BEGIN, END, GENERATED } from './generate.mjs';
+import { BEGIN, END, GENERATED, CI_MARKER } from './generate.mjs';
 
 export const MARK = '# agent-docs';
 export const GITATTRIBUTES_RULE = '.githooks/* text eol=lf';
 export const OWNED_GROUP_PREFIX = 'agent-docs';
+export const CI_WORKFLOW = '.github/workflows/agent-docs.yml';
 const KIT_DIR_MARK = '/.agents/kit/';
 
 const HOOKS_JSON = '.agents/hooks.json';
@@ -126,6 +127,11 @@ export function isGenerated(text) {
   return frontmatter(text).body.split('\n')[0] === GENERATED;
 }
 
+/** True when `text` is the kit's CI workflow: the YAML marker is its first line. */
+export function isGeneratedYaml(text) {
+  return normalizeEol(text ?? '').split(String.fromCharCode(10))[0] === CI_MARKER;
+}
+
 /** The owned part ignoring the husky decision; `null` when the path has no owned part. */
 export function ownedPart(rel, text, config) {
   const t = text ?? '';
@@ -134,6 +140,7 @@ export function ownedPart(rel, text, config) {
   if (rel === SETTINGS) return settingsView(text, config);
   if (isHookFile(rel)) return hookView(t);
   if (rel === '.gitattributes') return gitattributesView(t);
+  if (rel === CI_WORKFLOW) return isGeneratedYaml(t) ? normalizeEol(t) : null;
   return isGenerated(t) ? normalizeEol(t) : null;
 }
 

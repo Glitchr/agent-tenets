@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
-  adapterFile, docsRulesBlock, applyManagedBlock, maintainingDoc, gitHookLines, BEGIN, END, GENERATED,
+  adapterFile, docsRulesBlock, applyManagedBlock, maintainingDoc, gitHookLines, BEGIN, END, GENERATED, ciWorkflow, CI_MARKER,
 } from '../../../skills/agent-docs/kit/lib/generate.mjs';
 import { bytes } from '../../../skills/agent-docs/kit/lib/text.mjs';
 
@@ -84,4 +85,33 @@ test('maintainingDoc: the lite text names only what lite runs and ships', () => 
   for (const k of ['K5', 'K6', 'K8']) assert.match(full, new RegExp(`- ${k} `), k);
   assert.match(full, /\n\n## Trailers\n/);
   assert.match(full, /enforcement-backlog/);
+});
+
+test('ciWorkflow: marker first, PR + merge queue triggers, read-only, check --staged', () => {
+  const w = ciWorkflow();
+  assert.equal(w.split('\n')[0], CI_MARKER);
+  for (const s of ['pull_request:', 'merge_group:', 'workflow_dispatch:', 'contents: read', 'name: agent-docs',
+    'persist-credentials: false', 'run: node .agents/kit/agent-docs.mjs check --staged']) assert.ok(w.includes(s), s);
+});
+
+test('ciWorkflow: setup-node caching off inside its with:, at node-version\'s indent', () => {
+  assert.match(ciWorkflow(), /uses: actions\/setup-node@[0-9a-f]{40}[^\n]*\n(\s+)with:\n(\s+)node-version: 22\n\2package-manager-cache: false\n/);
+});
+
+test('ciWorkflow: action SHAs equal the ones this repo\'s own CI pins', () => {
+  const own = readFileSync(new URL('../../../.github/workflows/ci.yml', import.meta.url), 'utf8');
+  const pins = (t) => Object.fromEntries([...t.matchAll(/uses: (actions\/[\w-]+)@([0-9a-f]{40})/g)].map((m) => [m[1], m[2]]));
+  const mine = pins(ciWorkflow());
+  assert.deepEqual(Object.keys(mine).sort(), ['actions/checkout', 'actions/setup-node']);
+  for (const [action, sha] of Object.entries(mine)) assert.equal(sha, pins(own)[action], action);
+});
+
+test('maintainingDoc: the ci section and backstop sentence follow the ci setting', () => {
+  const on = maintainingDoc({ version: '2.1.0', profile: 'full', ci: 'github' });
+  const off = maintainingDoc({ version: '2.1.0', profile: 'full', ci: 'none' });
+  assert.match(on, /\.github\/workflows\/agent-docs\.yml/);
+  assert.match(on, /required/);
+  assert.doesNotMatch(off, /\.github\/workflows\/agent-docs\.yml/);
+  assert.match(off, /"ci": "github"/);
+  assert.doesNotMatch(on + off, /\{\{[#/]ci\}\}/);
 });

@@ -6,7 +6,10 @@ export const BEGIN = '<!-- agent-docs:begin -->';
 export const END = '<!-- agent-docs:end -->';
 export const GENERATED = '<!-- agent-docs:generated -->';
 
+export const CI_MARKER = '# agent-docs:generated';
+
 const DOC_TEMPLATE = new URL('../templates/maintaining-agent-docs.md', import.meta.url);
+const CI_TEMPLATE = new URL('../templates/ci-github.yml', import.meta.url);
 
 /** `.claude/rules/<name>.md` content: path-scoped import of the directory's AGENTS.md. */
 export function adapterFile(dir) {
@@ -46,12 +49,21 @@ export function applyManagedBlock(hubText, block) {
   return hubText.slice(0, start) + block.replace(/\n$/, '') + hubText.slice(stop + END.length);
 }
 
-/** Render `templates/maintaining-agent-docs.md`; `{{#full}}...{{/full}}` sections are kept only for `full`, `{{#lite}}...{{/lite}}` only for `lite`. */
-export function maintainingDoc({ version, profile }) {
+/** `.github/workflows/agent-docs.yml` for `ci: "github"`, marker first. */
+export function ciWorkflow() {
+  return readFileSync(CI_TEMPLATE, 'utf8').replace(/\r\n?/g, '\n');
+}
+
+/**
+ * Render `templates/maintaining-agent-docs.md`. Sections do not nest: `{{#full}}`/`{{#lite}}` are kept
+ * for that profile only, `{{#ci}}` only when `ci` is "github" and `{{#noci}}` only when it isn't.
+ */
+export function maintainingDoc({ version, profile, ci = 'none' }) {
   let t = readFileSync(DOC_TEMPLATE, 'utf8').replace(/\r\n?/g, '\n');
-  for (const name of ['full', 'lite']) {
+  const keep = { full: profile === 'full', lite: profile === 'lite', ci: ci === 'github', noci: ci !== 'github' };
+  for (const [name, on] of Object.entries(keep)) {
     const section = new RegExp(`\\{\\{#${name}\\}\\}\\n?([\\s\\S]*?)\\{\\{/${name}\\}\\}\\n?`, 'g');
-    t = t.replace(section, profile === name ? '$1' : '');
+    t = t.replace(section, on ? '$1' : '');
   }
   return t.replaceAll('{{VERSION}}', version).replaceAll('{{PROFILE}}', profile);
 }

@@ -119,6 +119,9 @@ Use the question tool for the decisions that shape the rest. Lead each with your
   agy CLI, Antigravity IDE, Codex, Cursor, other). An existing `CLAUDE.md` or `AGENTS.md` shows one
   person's tool, not the team's. If the owner does not know, use the **portable default**: the Claude and
   agy adapters plus the agy and Codex budgets, which is `--tools claude-code,agy,codex`.
+- **A CI check** (default: off): a GitHub Actions workflow that runs the kit's checks on pull requests,
+  the backstop for hooks an agent or a contributor skipped. It uses Actions minutes on a private repo,
+  and it gates merges only once the owner makes its check required.
 
 Record the tool answer in the hub's "Agent tooling" line; it decides the budgets (step 7) and the
 `--tools` list (step 9). Cursor, Copilot and other tools get no pointer files: the line names them as
@@ -249,7 +252,10 @@ directory file exists. Never put a directory file under a vendored directory.
    `claudeMdExcludes`, so `git rm` it now (owner-approved, flag 1 of step 0), then rerun
    `check --skill`.
 3. In `<repo>/.agents/kit/config.json`, set `lawSections` (full profile only) to the headings of the hub's law sections that
-   you wrote in step 7. Without it, check K6 and the `commit-msg` hook see no law lines.
+   you wrote in step 7. Without it, check K6 and the `commit-msg` hook see no law lines. If the owner
+   chose the CI check in step 1, set `"ci": "github"` there too and run `node .agents/kit/agent-docs.mjs
+   sync`; it writes `.github/workflows/agent-docs.yml`. Tell the owner to make the `agent-docs` check
+   required in branch protection after its first run.
 4. From the repo root run `node .agents/kit/agent-docs.mjs check --skill <skill>/kit`. When it exits 0
    with no K5 warning, set `referenceCheck` (full profile only) to `error` in `config.json` and run it again. K5 checks that
    links, backticked paths and `name()` calls in the docs resolve; it stays at `warn` until then.
@@ -265,7 +271,7 @@ directory file exists. Never put a directory file under a vendored directory.
 reserved `agent-docs-*` keys, `.claude/rules/<dir>.md` adapters, the kit's keys in `.claude/settings.json`
 (the guard and version-notice hooks, and `claudeMdExcludes` for vendored directories), the hub's block
 between `<!-- agent-docs:begin -->` and `<!-- agent-docs:end -->`, `docs/agents/maintaining-agent-docs.md`,
-and one marked line in each git hook (husky's when the repo uses husky, else `.githooks/`), plus every command above that line. Change their
+`.github/workflows/agent-docs.yml` (with `"ci": "github"`), and one marked line in each git hook (husky's when the repo uses husky, else `.githooks/`), plus every command above that line. Change their
 sources (a directory `AGENTS.md`, `config.json`) and rerun `sync`.
 
 The per-tool delivery the kit generates (measured 2026-12-07 with Claude Code 2.1.337 and agy 1.5.25):

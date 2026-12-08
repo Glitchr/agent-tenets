@@ -1,0 +1,27 @@
+# agent-docs:generated
+# Written by `node .agents/kit/agent-docs.mjs sync` because .agents/kit/config.json sets "ci": "github".
+# Change config.json and rerun sync instead of editing this file; action bumps arrive with kit upgrades.
+name: agent-docs
+on:
+  pull_request:
+  merge_group:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: agent-docs-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    name: agent-docs
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - run: node .agents/kit/agent-docs.mjs check --staged

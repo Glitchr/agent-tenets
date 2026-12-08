@@ -260,3 +260,28 @@ test('tools: codex only writes the hub block, maintaining doc and git hooks', ()
       'docs/agents/maintaining-agent-docs.md'].sort());
   assert.deepEqual(plan(root, cfg).writes, []);
 });
+
+const CI = '.github/workflows/agent-docs.yml';
+
+test('ci "github" writes the generated workflow once; a rerun plans nothing', () => {
+  const root = makeRepo({ 'AGENTS.md': HUB });
+  sync(root, cfgFor({ ci: 'github' }));
+  assert.match(readText(root, CI), /^# agent-docs:generated\n/);
+  const again = plan(root, cfgFor({ ci: 'github' }));
+  assert.ok(!again.writes.some((w) => w.rel === CI));
+  assert.equal(plan(root).writes.some((w) => w.rel === CI), false, 'default ci is none');
+});
+
+test('ci "github" refuses to overwrite a hand-written workflow at the path', () => {
+  const root = makeRepo({ 'AGENTS.md': HUB, [CI]: 'name: mine\n' });
+  assert.throws(() => plan(root, cfgFor({ ci: 'github' })), (e) => e instanceof SyncError && e.message.includes(CI) && /rerun `sync`/.test(e.message));
+});
+
+test('ci "none" deletes a generated workflow and keeps a hand-written one', () => {
+  const root = makeRepo({ 'AGENTS.md': HUB });
+  sync(root, cfgFor({ ci: 'github' }));
+  git(root, ['add', '-A']);
+  assert.deepEqual(plan(root).deletes, [CI]);
+  const mine = makeRepo({ 'AGENTS.md': HUB, [CI]: 'name: mine\n' });
+  assert.deepEqual(plan(mine).deletes, []);
+});

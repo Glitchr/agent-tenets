@@ -3,8 +3,9 @@ import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, mkdirSync, appendFileSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { makeRepo, cleanup } from '../testkit.mjs';
 import { git, workingFiles, trackedFiles, showFile, indexModes, stagedTexts } from '../../../skills/agent-docs/kit/lib/git.mjs';
 import { readText } from '../../../skills/agent-docs/kit/lib/fsio.mjs';
@@ -250,4 +251,35 @@ test('K6 warns once per law section that holds no `- ` bullets (a hub written wi
   assert.match(f[0].fix, /- /);
   assert.deepEqual(run(synced()).filter((x) => x.id === 'K6'), []);
   assert.deepEqual(run(root, cfgFor({ lawSections: ['Nope'] })).filter((x) => x.id === 'K6'), [], 'no such section: nothing to warn about');
+});
+
+test('K3: a hand-edited CI workflow, and a generated one left behind with ci off, each name the fix', () => {
+  const on = cfgFor({ ci: 'github' });
+  const root = synced({}, on);
+  const wf = '.github/workflows/agent-docs.yml';
+  put(root, wf, readText(root, wf).replace('timeout-minutes: 5', 'timeout-minutes: 50'));
+  assert.ok(run(root, on).some((x) => x.id === 'K3' && x.message.includes(wf)));
+  const orphan = synced({}, on);
+  const f = run(orphan, cfgFor()).find((x) => x.id === 'K3' && x.message.includes(wf));
+  assert.ok(f, 'orphan workflow reported');
+  assert.match(f.message, /`ci` is not "github"/);
+  assert.doesNotMatch(f.message, /AGENTS\.md/);
+});
+
+test('CI: the workflow\'s run line passes on a depth-1 clone of a full-profile repo with a submodule', () => {
+  const config = { profile: 'full', lawSections: ['Laws'], ci: 'github' };
+  const root = synced({ '.agents/kit/config.json': JSON.stringify(config), 'docs/architecture/a.md': SPOKE.replace('See `src/a.ts`.', 'See `src/a.ts` and `a()`.') },
+    cfgFor(config), { husky: true });
+  git(root, ['add', '-A']);
+  git(root, ['commit', '-q', '-m', 'base']);
+  git(root, ['update-index', '--add', '--cacheinfo', `160000,${git(root, ['rev-parse', 'HEAD']).trim()},sub`]);
+  git(root, ['commit', '-q', '-m', 'submodule']);
+  const clone = mkdtempSync(join(tmpdir(), 'agent-docs-ci-'));
+  git(clone, ['clone', '-q', '--depth', '1', pathToFileURL(root).href, 'repo']);
+  const repo = join(clone, 'repo');
+  mkdirSync(join(repo, 'sub'), { recursive: true });
+  const line = readFileSync(join(KIT, 'templates', 'ci-github.yml'), 'utf8').match(/^\s*- run: (.+)$/m)[1].trim().split(/\s+/);
+  assert.equal(line[0], 'node');
+  const r = spawnSync(process.execPath, line.slice(1), { cwd: repo, encoding: 'utf8' });
+  assert.equal(r.status, 0, `${line.join(' ')}: ${r.stdout}${r.stderr}`);
 });

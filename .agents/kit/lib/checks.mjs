@@ -9,7 +9,7 @@ import { lawLines, emptyLawSections } from './laws.mjs';
 import { referenceFindings, markdownLinks, linkPath } from './refs.mjs';
 import { directoryRules, isVendored, adapterName } from './discover.mjs';
 import { planSync } from './sync.mjs';
-import { detectHusky, ownedView, excludePatterns, parseJsonFile, isGenerated } from './ownership.mjs';
+import { detectHusky, ownedView, excludePatterns, parseJsonFile, isGenerated, CI_WORKFLOW } from './ownership.mjs';
 import { BEGIN, END } from './generate.mjs';
 import { indexModes, ignoredPaths } from './git.mjs';
 import { shippedFiles } from './manifest.mjs';
@@ -55,8 +55,11 @@ function k3(ctx, plan, modes, husky) {
     }
   }
   for (const rel of plan.deletes) {
-    out.push(f('K3', 'error', `${rel}: a generated file with no source (its directory has no AGENTS.md)`,
-      'run `node .agents/kit/agent-docs.mjs check --fix` to delete it'));
+    out.push(rel === CI_WORKFLOW
+      ? f('K3', 'error', `${rel}: generated, but \`ci\` is not "github" in config.json`,
+        'run `node .agents/kit/agent-docs.mjs sync` to delete it, or set `ci` back to "github"')
+      : f('K3', 'error', `${rel}: a generated file with no source (its directory has no AGENTS.md)`,
+        'run `node .agents/kit/agent-docs.mjs check --fix` to delete it'));
   }
   for (const { rel, mode } of plan.modes) {
     const cur = modes.get(rel);

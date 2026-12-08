@@ -7,7 +7,7 @@ import { makeRepo, cleanup } from '../testkit.mjs';
 import { git } from '../../../skills/agent-docs/kit/lib/git.mjs';
 import { ownedView, detectHusky } from '../../../skills/agent-docs/kit/lib/ownership.mjs';
 import { DEFAULT_CONFIG } from '../../../skills/agent-docs/kit/lib/config.mjs';
-import { adapterFile, docsRulesBlock, GENERATED } from '../../../skills/agent-docs/kit/lib/generate.mjs';
+import { adapterFile, docsRulesBlock, GENERATED, ciWorkflow } from '../../../skills/agent-docs/kit/lib/generate.mjs';
 import { SyncError } from '../../../skills/agent-docs/kit/lib/errors.mjs';
 
 after(cleanup);
@@ -102,4 +102,10 @@ test('detectHusky: .husky dir, or core.hooksPath under .husky', () => {
   git(g, ['config', 'core.hooksPath', '.githooks']);
   mkdirSync(join(g, 'x'));
   assert.equal(detectHusky(g), false);
+});
+
+test('the CI workflow: owned whole when it carries the YAML marker, the user\'s when hand-written', () => {
+  const w = ciWorkflow();
+  assert.equal(ownedView('.github/workflows/agent-docs.yml', w.replace(/\n/g, '\r\n'), cfg, ctx), w);
+  assert.equal(ownedView('.github/workflows/agent-docs.yml', 'name: mine\n', cfg, ctx), null);
 });

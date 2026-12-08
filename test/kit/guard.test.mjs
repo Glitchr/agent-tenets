@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { makeRepo, cleanup } from './testkit.mjs';
+import { ciWorkflow, adapterFile } from '../../skills/agent-docs/kit/lib/generate.mjs';
 
 after(cleanup);
 
@@ -316,4 +317,35 @@ test('settings env that turns the git hooks off is denied; CLAUDE_CONFIG_DIR and
       assert.match(verdict('claude', runHome(W(join(cfgDir, alias), '{"disableAllHooks": true}'))) ?? '', /disableAllHooks/, alias);
     }
   }
+});
+
+test('an agent cannot turn ci off; turning it on, or edits that keep it on, are allowed', () => {
+  const on = '{\n  "profile": "lite",\n  "ci": "github"\n}\n';
+  const root = makeRepo({ 'AGENTS.md': 'hub\n', '.agents/kit/config.json': on }, { kit: true });
+  const off = makeRepo({ 'AGENTS.md': 'hub\n', '.agents/kit/config.json': '{\n  "ci": "none"\n}\n' }, { kit: true });
+  for (const shape of ['claude', 'agy']) {
+    const S = SHAPES[shape];
+    assert.match(verdict(shape, run(root, S.edit(root, '.agents/kit/config.json', '"github"', '"none"'))) ?? '', /`ci`/);
+    assert.match(verdict(shape, run(root, S.write(root, '.agents/kit/config.json', '{"profile": "lite"}'))) ?? '', /`ci`/);
+    assert.match(verdict(shape, run(root, S.write(root, '.agents/kit/config.json', '{"ci": "gitlab"}'))) ?? '', /no longer parse/);
+    assert.equal(verdict(shape, run(root, S.edit(root, '.agents/kit/config.json', '"lite"', '"full"'))), null);
+    assert.equal(verdict(shape, run(off, S.edit(off, '.agents/kit/config.json', '"none"', '"github"'))), null);
+  }
+});
+
+test('wholly generated files (CI workflow, adapters) get the whole-file deny text; a hand-written workflow is editable', () => {
+  const wf = '.github/workflows/agent-docs.yml';
+  const root = makeRepo({ 'AGENTS.md': 'hub\n', [wf]: ciWorkflow(), '.claude/rules/x.md': adapterFile('x'), 'x/AGENTS.md': '# x\n',
+    '.agents/kit/config.json': '{"ci": "github"}' }, { kit: true });
+  const mine = makeRepo({ 'AGENTS.md': 'hub\n', [wf]: 'name: mine\n' }, { kit: true });
+  for (const shape of ['claude', 'agy']) {
+    const S = SHAPES[shape];
+    for (const [rel, from] of [[wf, 'timeout-minutes: 5'], ['.claude/rules/x.md', '@../../x/AGENTS.md']]) {
+      const why = verdict(shape, run(root, S.edit(root, rel, from, `${from}\n`))) ?? '';
+      assert.match(why, /whole file is generated/, rel);
+      assert.doesNotMatch(why, /freely/, rel);
+    }
+    assert.equal(verdict(shape, run(mine, S.edit(mine, wf, 'mine', 'ours'))), null);
+  }
+  assert.equal(canonRel('.GitHub/Workflows/Agent-Docs.yml', true), wf);
 });

@@ -33,8 +33,17 @@ cover Write and Edit calls only: a file that a shell command writes (a redirect,
 checked, and neither is a shell variable such as `PATH` or `GIT_EXEC_PATH` that changes which programs
 the hooks run. An agent that is determined to get around it can, for example by writing a script file
 and running it. The local git
-hooks run on the same machine as the agent, so CI is the real backstop: run
-`node .agents/kit/agent-docs.mjs check` there, and review changes to `.agents/` and `.claude/` as code.
+hooks run on the same machine as the agent, so a check that runs elsewhere is the real backstop. Set
+`"ci": "github"` in `.agents/kit/config.json` and run `sync`: it writes `.github/workflows/agent-docs.yml`,
+which runs `check --staged` on pull requests. It becomes a gate only after three owner steps:
+
+1. Make the `agent-docs` check required in branch protection or a ruleset.
+2. Review changes to that workflow, `.agents/` and `.claude/` as code; a CODEOWNERS entry does it.
+3. Leave its action versions to kit upgrades: a Dependabot or Renovate bump of that file fails the check.
+
+The workflow runs the kit from the pull request itself, so it catches a skipped hook, not a pull request
+that also rewrites the kit or the workflow; step 2 covers that. It does not run the `commit-msg` trailer
+rule or the `pre-push` staleness report.
 
 Every entry point fails open: an internal error in the kit allows the action instead of blocking your
 work. That is deliberate; a bug in a docs tool should never stop a commit. A report that the guard can

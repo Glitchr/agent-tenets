@@ -66,7 +66,25 @@ The guard (G1-G4) denies, as an agent writes, a `CLAUDE.md`, an edit that pushes
 
 ## Bypassing hooks
 
-Agents never bypass the git hooks (`--no-verify`, `HUSKY=0`, changing `core.hooksPath`). A bypass is the owner's, run in their own terminal. The guard that blocks agent bypasses is best effort: it reads substitutions, `eval`, pipes into a shell and `NODE_OPTIONS` preloads, but a script file or variable indirection can still slip past it. The git hooks plus CI are the backstop.
+Agents never bypass the git hooks (`--no-verify`, `HUSKY=0`, changing `core.hooksPath`). A bypass is the owner's, run in their own terminal. The guard that blocks agent bypasses is best effort: it reads substitutions, `eval`, pipes into a shell and `NODE_OPTIONS` preloads, but a script file or variable indirection can still slip past it. The git hooks run on the same machine as the agent, so a check that runs elsewhere is the backstop.
+{{#noci}}
+
+No such check runs for this repo. To add one, set `"ci": "github"` in `.agents/kit/config.json` and run `node .agents/kit/agent-docs.mjs sync`: it writes a GitHub Actions workflow that runs the checks on pull requests. It uses Actions minutes on a private repo.
+{{/noci}}
+{{#ci}}
+
+## CI
+
+`.github/workflows/agent-docs.yml` runs `node .agents/kit/agent-docs.mjs check --staged` on pull requests and merge-queue runs. `sync` writes it because `config.json` sets `"ci": "github"`, so the whole file is generated: change `config.json` and rerun `sync` instead of editing it. Only the owner turns `ci` off; the guard denies an agent that tries.
+
+It catches what the git hooks missed (a hook skipped by mistake, a contributor without Node), not a deliberate attacker: it reads the workflow and the kit from the pull request itself. Three owner steps make it a gate:
+
+1. Make the `agent-docs` check required in branch protection or a ruleset (pick it from the check list after its first run). Until then a red run does not block a merge.
+2. Review changes to `.github/workflows/agent-docs.yml` and `.agents/` as code; a CODEOWNERS entry does it.
+3. Leave its action versions to kit upgrades. A Dependabot or Renovate pull request that bumps them fails the check; list the file in Dependabot's `exclude-paths` for the github-actions ecosystem, or close those pull requests.
+
+The check does not cover the `commit-msg` trailer rule or the `pre-push` staleness report; those run only in the git hooks.
+{{/ci}}
 
 ## Claude launch directory
 
