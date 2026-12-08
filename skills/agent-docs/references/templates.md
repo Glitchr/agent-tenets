@@ -92,8 +92,8 @@ the Domains index and links the existing README and docs instead.
 > Read this before writing code. It holds the rules that apply to every task; how each subsystem works
 > lives in `docs/architecture/` and is linked below. Load the doc for what you are touching.
 
-**Agent tooling:** <the step-1 answer, e.g. "Claude Code, agy CLI, Codex">. Reads `AGENTS.md` per
-its docs, without kit support (no guard): <Cursor, Copilot, when named>. Not supported: <any other named
+**Agent tooling:** <the step-1 answer, e.g. "Claude Code, agy CLI, Codex">. Without kit support (no
+guard), per each tool's docs, `AGENTS.md` is read by: <Cursor, Copilot, when named>. Not supported: <any other named
 tool that is not in `tools`; omit when none>. These rules apply only through
 a repo-aware agent, not when pasted into a chat app. agy users need Node on PATH.
 
@@ -208,7 +208,7 @@ repo's source of truth; people and agents edit it. Step 9 sets `lawSections`, an
 
 ```json
 {
-  "kitVersion": "2.2.0",
+  "kitVersion": "2.3.0",
   "profile": "full",
   "tools": ["claude-code", "agy", "codex"],
   "budget": { "maxLines": 200, "maxBytes": 23900, "warnBytes": 22000, "codexChainBytes": 32768 },
@@ -225,14 +225,14 @@ repo's source of truth; people and agents edit it. Step 9 sets `lawSections`, an
 
 - `profile`: `lite` or `full` (step 1). Only the owner goes from `full` to `lite`; the guard denies an
   agent that tries.
-- `tools`: any of `claude-code`, `agy`, `codex`; it selects the budgets that apply.
+- `tools`: any of `claude-code`, `agy`, `codex`; it selects the budgets that apply. Only the owner removes one: the guard denies an agent.
 - `budget.maxLines`: the K1 line limit, applied only when `tools` includes `claude-code` (it is Claude
   Code's size guidance); without `claude-code` it is ignored, even when set by hand.
 - `lawSections`: heading names of the hub's law sections, matched by prefix with any leading number
   removed (`"Critical rules"` matches `## 3. Critical rules`).
 - `lawLineMaxChars`: the K6 limit, counted on the normalized line with its link markdown.
-- `staleness`: `warn` prints stale spokes on push; `strict` fails the push.
-- `referenceCheck`: `warn` until `check` runs clean, then `error` (step 9).
+- `staleness`: `warn` prints stale spokes on push; `strict` fails the push. Only the owner moves it back to `warn`.
+- `referenceCheck`: `warn` until `check` runs clean, then `error` (step 9). Only the owner moves it back to `warn`.
 - `referenceAllowlist`: references K5 should skip.
 - `ci`: `none`, or `github` to have `sync` write `.github/workflows/agent-docs.yml`, which runs the
   checks on pull requests (step 9). Only the owner turns it off; the guard denies an agent that tries.

@@ -104,9 +104,9 @@ The skill writes the docs once. After that, the kit in `.agents/kit/` does the u
 | When | What runs |
 | --- | --- |
 | `pre-commit` | `check --staged`: hub budget (K1), no `CLAUDE.md` (K2), kit-owned files untouched (K3), dead links and paths (K5), law-line length (K6), every spoke linked from the hub (K8), and four more |
-| `commit-msg` | a commit that removes or rewrites a law line needs a `Rules-Changed:` trailer saying why (`"rulesChangedTrailer": "off"` in `config.json` turns this off) |
+| `commit-msg` | a commit that removes or rewrites a law line needs a `Rules-Changed:` trailer saying why (`"rulesChangedTrailer": "off"` in `config.json`, kit 2.2.0+, turns this off) |
 | `pre-push` | lists spokes whose `covers:` files changed without them |
-| each Write, Edit or shell call | the guard denies creating `CLAUDE.md`, growing the hub past budget, editing kit-owned files, `--no-verify` or `HUSKY=0`, and a `config.json` edit that turns `ci` off, switches `profile` to `lite` or turns `rulesChangedTrailer` off |
+| each Write, Edit or shell call | the guard denies creating `CLAUDE.md`, growing the hub past budget, editing kit-owned files, `--no-verify` or `HUSKY=0`, and a `config.json` edit that turns `ci` off, switches `profile` to `lite`, turns `rulesChangedTrailer` off, moves `staleness` or `referenceCheck` back to `warn`, or removes a tool from `tools` |
 
 Add a `CLAUDE.md` and the commit stops:
 
@@ -133,7 +133,7 @@ run against the tool. "Documented" means the vendor's docs say so and nobody her
 | Each `AGENTS.md` chain under 32,768 bytes (K1) | documented, not measured | [Codex's docs](https://developers.openai.com/codex/guides/agents-md): 32 KiB by default, configurable in Codex | `budget.codexChainBytes`; only with `codex` in `tools` |
 | Hub under 200 lines (K1) | documented as advice, not a limit | Claude Code's memory docs: "target under 200 lines per CLAUDE.md file" | `budget.maxLines`; only with `claude-code` in `tools` |
 | Law lines at most 300 characters (K6) | taste | | `lawLineMaxChars` |
-| A `Rules-Changed:` trailer when a law line goes | taste | | `"rulesChangedTrailer": "off"`, or `"profile": "lite"`; the owner sets either, the guard denies an agent |
+| A `Rules-Changed:` trailer when a law line goes | taste | | `"rulesChangedTrailer": "off"` (kit 2.2.0+), or `"profile": "lite"`; the owner sets either, the guard denies an agent |
 | `covers:` frontmatter and the Domains index (K8) | taste | | `"profile": "lite"` drops K8 |
 | The guard protects the kit's own files and hooks | taste: a design choice | | not configurable |
 | Node 22 or newer | the floor CI tests (Node 22 and 24), not a measured need | | not configurable |
@@ -196,7 +196,7 @@ it. Your hub and spokes are plain Markdown and stay.
   README, documenting a repo from nothing, leaving a well-documented repo alone, a 27 KB multi-tool
   upgrade with a `CLAUDE.md` to retire, and a small Claude-only repo. The scenarios and assertions are
   in [`evals.json`](skills/agent-docs/evals/evals.json); the grading harness is not in this repo yet.
-- 433 kit tests, run in CI on Ubuntu and Windows with Node 22 and 24.
+- 437 tests (kit, scripts and skill frontmatter), run in CI on Ubuntu and Windows with Node 22 and 24.
 - One production rollout so far, shown in [Before and after](#before-and-after).
 
 ## Limits

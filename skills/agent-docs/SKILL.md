@@ -270,6 +270,8 @@ directory file exists. Never put a directory file under a vendored directory.
 (it updates only `kitVersion`), so `--profile` is ignored there. A profile change is an edit to
 `profile` in `config.json`, then `node .agents/kit/agent-docs.mjs sync`. Going from `full` to `lite`
 is the owner's edit: the guard denies it to an agent, so tell the owner instead of making it.
+Removing a tool from `tools`, or moving `staleness` or `referenceCheck` back to `warn`, is also the
+owner's edit: tell the owner instead of making it.
 
 `sync` owns these generated parts, so never hand-edit them: `.agents/hooks.json` entries under the
 reserved `agent-docs-*` keys, `.claude/rules/<dir>.md` adapters, the kit's keys in `.claude/settings.json`
@@ -278,7 +280,7 @@ between `<!-- agent-docs:begin -->` and `<!-- agent-docs:end -->`, `docs/agents/
 `.github/workflows/agent-docs.yml` (with `"ci": "github"`), and one marked line in each git hook (husky's when the repo uses husky, else `.githooks/`), plus every command above that line. Change their
 sources (a directory `AGENTS.md`, `config.json`) and rerun `sync`.
 
-The per-tool delivery the kit generates (measured 2026-12-07 with Claude Code 2.1.337 and agy 1.5.25):
+The per-tool delivery the kit generates (measured 2026-12-07 with Claude Code 2.1.337 and agy 1.5.25; the Cursor and Copilot row is from their docs, not measured):
 
 | Tool | Hub | Directory rules |
 |---|---|---|
