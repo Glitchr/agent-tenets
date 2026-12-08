@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   adapterFile, docsRulesBlock, applyManagedBlock, maintainingDoc, gitHookLines, BEGIN, END, GENERATED,
-} from './generate.mjs';
-import { bytes } from './text.mjs';
+} from '../../../skills/agent-docs/kit/lib/generate.mjs';
+import { bytes } from '../../../skills/agent-docs/kit/lib/text.mjs';
 
 test('adapterFile has frontmatter, marker first after it, and the import', () => {
   const t = adapterFile('supabase/functions');

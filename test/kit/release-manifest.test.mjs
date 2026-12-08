@@ -5,9 +5,9 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { manifestText } from './lib/manifest.mjs';
+import { manifestText } from '../../skills/agent-docs/kit/lib/manifest.mjs';
 
-const KIT = dirname(fileURLToPath(import.meta.url));
+const KIT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'skills', 'agent-docs', 'kit');
 const git = (args) => spawnSync('git', ['-C', KIT, ...args], { encoding: 'utf8', windowsHide: true });
 
 test('kit/manifests/<VERSION> equals a fresh computation (run scripts/release-kit.mjs after a kit edit)', () => {

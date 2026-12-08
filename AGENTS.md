@@ -11,8 +11,8 @@ apply these rules only through a repo-aware agent. The kit and every hook need N
 ## Commands
 
 - `npm ci`, then `npm test` (Node test runner, about 100 s on Windows; quote the globs).
-- One file: `node --test skills/agent-docs/kit/lib/bypass.test.mjs`.
-- After a shipped kit change: `node skills/agent-docs/scripts/release-kit.mjs --root skills/agent-docs`.
+- One file: `node --test test/kit/lib/bypass.test.mjs`.
+- After a shipped kit change: `node scripts/release-kit.mjs`.
 - This repo's own docs check: `node .agents/kit/agent-docs.mjs check --skill skills/agent-docs/kit`.
 
 ## Rules
@@ -20,7 +20,7 @@ apply these rules only through a repo-aware agent. The kit and every hook need N
 - Write the failing test first, and run the whole suite before calling a change done ([setup](CONTRIBUTING.md#setup)).
 - Change a shipped kit file only with a `kit/VERSION` bump, a `MIGRATIONS.md` section and a regenerated manifest ([changing the kit](CONTRIBUTING.md#changing-the-kit)).
 - Never add an environment switch that changes kit behavior; inject test faults with the `testfault.mjs` preload ([changing the kit](CONTRIBUTING.md#changing-the-kit)).
-- Import `kit/testkit.mjs` first in every test that runs git, and unset the git env in any script that creates repos ([writing tests](CONTRIBUTING.md#writing-tests)).
+- Import `test/kit/testkit.mjs` first in every test that runs git, and unset the git env in any script that creates repos ([writing tests](CONTRIBUTING.md#writing-tests)).
 - Compare paths with `realpathSync.native`, and never pass a repo-wide path list on a git command line ([writing tests](CONTRIBUTING.md#writing-tests)).
 - Never test the guard with a real damaging command; pipe a synthetic payload into it ([testing the guard](CONTRIBUTING.md#testing-the-guard)).
 - Give every new guard deny rule an allow case that keeps a common command working ([testing the guard](CONTRIBUTING.md#testing-the-guard)).

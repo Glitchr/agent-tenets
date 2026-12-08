@@ -4,11 +4,11 @@ import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { makeRepo, cleanup } from '../testkit.mjs';
-import { git } from './git.mjs';
-import { ownedView, detectHusky } from './ownership.mjs';
-import { DEFAULT_CONFIG } from './config.mjs';
-import { adapterFile, docsRulesBlock, GENERATED } from './generate.mjs';
-import { SyncError } from './errors.mjs';
+import { git } from '../../../skills/agent-docs/kit/lib/git.mjs';
+import { ownedView, detectHusky } from '../../../skills/agent-docs/kit/lib/ownership.mjs';
+import { DEFAULT_CONFIG } from '../../../skills/agent-docs/kit/lib/config.mjs';
+import { adapterFile, docsRulesBlock, GENERATED } from '../../../skills/agent-docs/kit/lib/generate.mjs';
+import { SyncError } from '../../../skills/agent-docs/kit/lib/errors.mjs';
 
 after(cleanup);
 const cfg = DEFAULT_CONFIG;

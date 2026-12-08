@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { budgetFindings, expandIncludes } from './budget.mjs';
-import { DEFAULT_CONFIG } from './config.mjs';
-import { bytes, lines } from './text.mjs';
+import { budgetFindings, expandIncludes } from '../../../skills/agent-docs/kit/lib/budget.mjs';
+import { DEFAULT_CONFIG } from '../../../skills/agent-docs/kit/lib/config.mjs';
+import { bytes, lines } from '../../../skills/agent-docs/kit/lib/text.mjs';
 
 const cfg = (tools) => ({ ...structuredClone(DEFAULT_CONFIG), tools });
 const sized = (n) => 'x'.repeat(n - 1) + '\n';

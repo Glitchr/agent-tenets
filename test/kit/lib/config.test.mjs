@@ -4,10 +4,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { DEFAULT_CONFIG, parseConfig } from './config.mjs';
-import { ConfigError } from './errors.mjs';
+import { DEFAULT_CONFIG, parseConfig } from '../../../skills/agent-docs/kit/lib/config.mjs';
+import { ConfigError } from '../../../skills/agent-docs/kit/lib/errors.mjs';
 
-const VERSION = readFileSync(fileURLToPath(new URL('../VERSION', import.meta.url)), 'utf8').trim();
+const VERSION = readFileSync(fileURLToPath(new URL('../../../skills/agent-docs/kit/VERSION', import.meta.url)), 'utf8').trim();
 
 function captureStderr(fn) {
   const lines = [];

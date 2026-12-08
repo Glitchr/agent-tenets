@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lawLines, normalizeLaw, removedLaws, removedLawsMerge } from './laws.mjs';
-import { DEFAULT_CONFIG } from './config.mjs';
-import { sections, frontmatter, matchGlob } from './text.mjs';
+import { lawLines, normalizeLaw, removedLaws, removedLawsMerge } from '../../../skills/agent-docs/kit/lib/laws.mjs';
+import { DEFAULT_CONFIG } from '../../../skills/agent-docs/kit/lib/config.mjs';
+import { sections, frontmatter, matchGlob } from '../../../skills/agent-docs/kit/lib/text.mjs';
 
 const config = { ...structuredClone(DEFAULT_CONFIG), lawSections: ['Critical rules'] };
 const hubText = [

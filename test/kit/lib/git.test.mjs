@@ -10,8 +10,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   git, repoRoot, trackedFiles, workingFiles, treeFiles, showFile, unstagedPaths,
   upstreamRange, rangeFiles, indexModes, setIndexMode, rangeTrailers, configGet, stagedTexts,
-} from './git.mjs';
-import { readText, writeText, remove } from './fsio.mjs';
+} from '../../../skills/agent-docs/kit/lib/git.mjs';
+import { readText, writeText, remove } from '../../../skills/agent-docs/kit/lib/fsio.mjs';
 
 after(cleanup);
 
@@ -185,7 +185,7 @@ test('a parent GIT_INDEX_FILE does not leak into temp repos (spawned and in-proc
   const stray = mkdtempSync(join(tmpdir(), 'stray-'));
   try {
     const testkitUrl = pathToFileURL(fileURLToPath(new URL('../testkit.mjs', import.meta.url))).href;
-    const gitUrl = pathToFileURL(fileURLToPath(new URL('./git.mjs', import.meta.url))).href;
+    const gitUrl = pathToFileURL(fileURLToPath(new URL('../../../skills/agent-docs/kit/lib/git.mjs', import.meta.url))).href;
     const script = `
       const { makeRepo, cleanup } = await import(${JSON.stringify(testkitUrl)});
       const { showFile } = await import(${JSON.stringify(gitUrl)});

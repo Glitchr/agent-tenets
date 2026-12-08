@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { makeRepo, cleanup } from '../testkit.mjs';
-import { misplacedKit } from './kitroot.mjs';
+import { misplacedKit } from '../../../skills/agent-docs/kit/lib/kitroot.mjs';
 
 after(cleanup);
 

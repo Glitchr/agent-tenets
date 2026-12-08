@@ -8,7 +8,7 @@ set -u
 # A git hook exports GIT_DIR and GIT_INDEX_FILE for its own repo; inherited here, `git -C "$LAB" init`
 # would re-initialize that repo (core.bare=true) instead of creating the lab.
 unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX GIT_OBJECT_DIRECTORY GIT_COMMON_DIR
-SKILL="$(cd "$(dirname "$0")/.." && pwd)"
+SKILL="$(cd "$(dirname "$0")/../skills/agent-docs" && pwd)"
 LAB="${1:-D:/Documents/dev/_canary-lab/kit}"
 case "$(printf '%s' "$LAB" | tr 'A-Z' 'a-z' | sed 's|\\|/|g')" in
   */temp/claude/*|*/tmp/claude/*) echo "refusing a lab dir under the temp claude dir: $LAB" >&2; exit 2 ;;

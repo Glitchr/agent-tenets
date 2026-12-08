@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { referenceFindings } from './refs.mjs';
-import { parseConfig, DEFAULT_CONFIG } from './config.mjs';
+import { referenceFindings } from '../../../skills/agent-docs/kit/lib/refs.mjs';
+import { parseConfig, DEFAULT_CONFIG } from '../../../skills/agent-docs/kit/lib/config.mjs';
 
 const find = (text, { tracked = [], code = () => false, config = DEFAULT_CONFIG, rel = 'AGENTS.md' } = {}) =>
   referenceFindings({ files: { [rel]: text }, tracked, codeText: code, config });

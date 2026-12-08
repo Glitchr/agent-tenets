@@ -7,9 +7,9 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { shippedFiles, manifestText } from './manifest.mjs';
+import { shippedFiles, manifestText } from '../../../skills/agent-docs/kit/lib/manifest.mjs';
 
-const KIT = fileURLToPath(new URL('..', import.meta.url));
+const KIT = fileURLToPath(new URL('../../../skills/agent-docs/kit/', import.meta.url));
 const made = [];
 after(() => { for (const d of made) rmSync(d, { recursive: true, force: true }); });
 

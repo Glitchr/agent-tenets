@@ -6,15 +6,15 @@ import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { makeRepo, cleanup } from '../testkit.mjs';
-import { git, workingFiles, trackedFiles, showFile, indexModes, stagedTexts } from './git.mjs';
-import { readText } from './fsio.mjs';
-import { parseConfig, DEFAULT_CONFIG } from './config.mjs';
-import { planSync, applySync } from './sync.mjs';
-import { manifestText } from './manifest.mjs';
-import { runChecks } from './checks.mjs';
+import { git, workingFiles, trackedFiles, showFile, indexModes, stagedTexts } from '../../../skills/agent-docs/kit/lib/git.mjs';
+import { readText } from '../../../skills/agent-docs/kit/lib/fsio.mjs';
+import { parseConfig, DEFAULT_CONFIG } from '../../../skills/agent-docs/kit/lib/config.mjs';
+import { planSync, applySync } from '../../../skills/agent-docs/kit/lib/sync.mjs';
+import { manifestText } from '../../../skills/agent-docs/kit/lib/manifest.mjs';
+import { runChecks } from '../../../skills/agent-docs/kit/lib/checks.mjs';
 
 after(cleanup);
-const KIT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const KIT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'skills', 'agent-docs', 'kit');
 // The release under test is whatever kit/VERSION says, so a version bump never breaks these tests.
 const V = readFileSync(join(KIT, 'VERSION'), 'utf8').trim();
 const cfgFor = (o = {}) => parseConfig(JSON.stringify({ lawSections: ['Laws'], ...o }));

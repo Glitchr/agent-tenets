@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { analyzeCommits } from '@semantic-release/commit-analyzer';
 
-const rc = JSON.parse(readFileSync(new URL('../../../.releaserc.json', import.meta.url), 'utf8'));
+const rc = JSON.parse(readFileSync(new URL('../../.releaserc.json', import.meta.url), 'utf8'));
 const [, options] = rc.plugins.find((p) => Array.isArray(p) && p[0] === '@semantic-release/commit-analyzer');
 const release = (message) => analyzeCommits(options, {
   cwd: process.cwd(), commits: [{ hash: 'a'.repeat(40), message }], logger: { log() {} },

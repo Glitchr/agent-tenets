@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const fwd = (p) => p.split('\\').join('/');
-const SCRIPT = fwd(join(dirname(fileURLToPath(import.meta.url)), 'canary-lab.sh'));
+const SCRIPT = fwd(join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'skills', 'agent-docs', 'scripts', 'canary-lab.sh'));
 const made = [];
 const temp = (prefix) => { const d = mkdtempSync(join(tmpdir(), prefix)); made.push(d); return d; };
 after(() => { for (const d of made) rmSync(d, { recursive: true, force: true }); });

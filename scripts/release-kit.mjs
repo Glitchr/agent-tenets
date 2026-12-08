@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { manifestText } from '../kit/lib/manifest.mjs';
+import { manifestText } from '../skills/agent-docs/kit/lib/manifest.mjs';
 
 const SEMVER = /^\d+\.\d+\.\d+$/;
 
@@ -14,7 +14,7 @@ function gitIn(cwd, args) {
 
 function parseRoot(argv) {
   const i = argv.indexOf('--root');
-  if (i === -1) return resolve(dirname(fileURLToPath(import.meta.url)), '..');
+  if (i === -1) return resolve(dirname(fileURLToPath(import.meta.url)), '..', 'skills', 'agent-docs');
   if (!argv[i + 1]) throw new Error('usage: release-kit.mjs [--root <skill dir>]');
   return resolve(argv[i + 1]);
 }

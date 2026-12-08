@@ -1,7 +1,7 @@
 import '../testkit.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { staleSpokes } from './stale.mjs';
+import { staleSpokes } from '../../../skills/agent-docs/kit/lib/stale.mjs';
 
 const spokes = [
   { path: 'docs/architecture/db.md', covers: ['supabase/**'] },

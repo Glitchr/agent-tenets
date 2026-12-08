@@ -12,8 +12,8 @@ npm test
 Node 22 or newer; CI runs 22 and 24 on Ubuntu and Windows. Husky runs `npm test` and the kit's docs
 check on commit, and commitlint on the message. A full run takes about 100 seconds on Windows.
 
-Tests run with the Node test runner. Use quoted globs (`node --test "skills/**/*.test.mjs"`), never a
-bare directory. One file: `node --test skills/agent-docs/kit/lib/bypass.test.mjs`.
+Tests run with the Node test runner. Use quoted globs (`node --test "test/**/*.test.mjs"`), never a
+bare directory. One file: `node --test test/kit/lib/bypass.test.mjs`.
 
 ## Commits
 
@@ -32,7 +32,7 @@ files.
 **Git hook environment.** The pre-commit hook runs `npm test` with `GIT_DIR` and `GIT_INDEX_FILE` set
 for this repo. In a linked worktree, `GIT_DIR` points at `.git/worktrees/<name>` and shares the main
 config, so a test that runs `git init` under it once flipped the real repo to `core.bare=true`. Every
-test file that touches git imports `kit/testkit.mjs` first (it deletes the git environment), and every
+test file that touches git imports `test/kit/testkit.mjs` first (it deletes the git environment), and every
 script that creates repos (`canary-lab.sh`, `kit-lab.sh`) unsets it itself. If `core.bare` ever reads
 `true` here, that is the symptom: `git config core.bare false`.
 
@@ -62,12 +62,12 @@ its file hashes in `kit/manifests/<version>`. After changing any shipped kit fil
 
 1. Bump `skills/agent-docs/kit/VERSION` (patch for fixes, minor for new checks).
 2. Add a `## <version>` section to `kit/MIGRATIONS.md`: numbered manual steps, or `none`.
-3. Run `node skills/agent-docs/scripts/release-kit.mjs --root skills/agent-docs` to write the manifest.
+3. Run `node scripts/release-kit.mjs` to write the manifest.
    It refuses to change a manifest that a tag already holds.
 4. Reinstall the kit into this repo so the dogfood copy matches:
    `node skills/agent-docs/scripts/install-kit.mjs . --profile lite --tools claude-code,agy`.
 
-Tests and `testkit.mjs` / `testfault.mjs` never ship (`kit/lib/manifest.mjs` excludes them). Fault
+Tests, `testkit.mjs` and `testfault.mjs` live in `test/`, outside the skill folder, so neither `npx skills add` nor the installer ships them. Fault
 injection is a test-only `--import` preload; never add an environment switch that changes kit
 behavior, since an agent can set one.
 

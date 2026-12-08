@@ -149,7 +149,7 @@ it. Your hub and spokes are plain Markdown and stay.
   README, documenting a repo from nothing, leaving a well-documented repo alone, a 27 KB multi-tool
   upgrade with a `CLAUDE.md` to retire, and a small Claude-only repo. The scenarios and assertions are
   in [`evals.json`](skills/agent-docs/evals/evals.json); the grading harness is not in this repo yet.
-- 357 kit tests, run in CI on Ubuntu and Windows.
+- 406 kit tests, run in CI on Ubuntu and Windows with Node 22 and 24.
 - One production rollout so far, shown in [Before and after](#before-and-after).
 
 ## Limits

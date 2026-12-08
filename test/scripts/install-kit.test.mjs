@@ -8,8 +8,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const SKILL = join(dirname(fileURLToPath(import.meta.url)), '..');
-const RELEASE = join(SKILL, 'scripts', 'release-kit.mjs');
+const SKILL = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'skills', 'agent-docs');
+const RELEASE = join(SKILL, '..', '..', 'scripts', 'release-kit.mjs');
 const INSTALL = join(SKILL, 'scripts', 'install-kit.mjs');
 after(cleanup);
 

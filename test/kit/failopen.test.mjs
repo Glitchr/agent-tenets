@@ -5,12 +5,12 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { runEntry } from './lib/entry.mjs';
-import { ConfigError, SyncError } from './lib/errors.mjs';
+import { runEntry } from '../../skills/agent-docs/kit/lib/entry.mjs';
+import { ConfigError, SyncError } from '../../skills/agent-docs/kit/lib/errors.mjs';
 
 after(cleanup);
 
-const VERSION = readFileSync(new URL('./VERSION', import.meta.url), 'utf8').trim();
+const VERSION = readFileSync(new URL('../../skills/agent-docs/kit/VERSION', import.meta.url), 'utf8').trim();
 const HUB = '# Hub\n';
 const CFG = '{"tools":["claude"],"profile":"standard"}\n';
 

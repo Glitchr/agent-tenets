@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseCall, formatDecision } from './calls.mjs';
+import { parseCall, formatDecision } from '../../../skills/agent-docs/kit/lib/calls.mjs';
 
 // Fixtures are real hook payloads (lab/raw/f35/root-calls.jsonl, lab/raw/r6/G1-calls.jsonl,
 // lab/results/agy7-K1-calls.jsonl) with the bulky session fields dropped.

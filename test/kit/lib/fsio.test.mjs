@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, readFileSync, existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { writeText, remove } from './fsio.mjs';
-import { SyncError } from './errors.mjs';
+import { writeText, remove } from '../../../skills/agent-docs/kit/lib/fsio.mjs';
+import { SyncError } from '../../../skills/agent-docs/kit/lib/errors.mjs';
 
 const dirs = [];
 const tmp = () => { const d = mkdtempSync(join(tmpdir(), 'agent-docs-fs-')); dirs.push(d); return d; };

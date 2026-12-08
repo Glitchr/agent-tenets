@@ -24,7 +24,7 @@ Mandatory, on top of the reviewer's default design and plan checks. Cite file pa
 - Tests and scripts run on Windows and Linux (CI matrix in `.github/workflows/`). Check path comparison
   (`realpathSync.native`), the 32K Windows command-line limit, symlinks and file modes.
 - Anything a git hook spawns inherits `GIT_DIR` and `GIT_INDEX_FILE`; a test or script that creates repos
-  must clear them (`kit/testkit.mjs`).
+  must clear them (`test/kit/testkit.mjs`).
 
 ## Releases
 

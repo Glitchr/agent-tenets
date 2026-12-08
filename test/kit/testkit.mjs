@@ -9,9 +9,9 @@ import { spawnSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { shippedFiles, manifestText } from './lib/manifest.mjs';
+import { shippedFiles, manifestText } from '../../skills/agent-docs/kit/lib/manifest.mjs';
 
-const KIT_DIR = dirname(fileURLToPath(import.meta.url));
+const KIT_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'skills', 'agent-docs', 'kit');
 const created = [];
 
 function run(root, args) {

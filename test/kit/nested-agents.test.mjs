@@ -11,7 +11,7 @@ import { join, sep } from 'node:path';
 import { tmpdir, userInfo } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
-const SOURCE = fileURLToPath(new URL('./nested-agents.mjs', import.meta.url));
+const SOURCE = fileURLToPath(new URL('../../skills/agent-docs/kit/nested-agents.mjs', import.meta.url));
 let hook; // the installed copy for the current test's repo
 
 const created = [];

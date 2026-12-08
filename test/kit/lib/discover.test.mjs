@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isVendored, directoryRules, adapterName, adapterCollisions } from './discover.mjs';
-import { DEFAULT_CONFIG } from './config.mjs';
-import { SyncError } from './errors.mjs';
+import { isVendored, directoryRules, adapterName, adapterCollisions } from '../../../skills/agent-docs/kit/lib/discover.mjs';
+import { DEFAULT_CONFIG } from '../../../skills/agent-docs/kit/lib/config.mjs';
+import { SyncError } from '../../../skills/agent-docs/kit/lib/errors.mjs';
 
 test('isVendored matches by path segment prefix', () => {
   assert.equal(isVendored('node_modules/x', DEFAULT_CONFIG), true);

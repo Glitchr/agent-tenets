@@ -167,7 +167,7 @@ test('Claude and agy hooks are told apart by shape, never by the decision they w
   assert.ok(!out.includes('"decision"'));
 });
 
-import { canonRel } from './guard.mjs';
+import { canonRel } from '../../skills/agent-docs/kit/guard.mjs';
 
 test('G3: breaking the managed-block markers is denied; an already broken file is editable', () => {
   const root = makeRepo({ 'AGENTS.md': `# T\n${BEGIN}\n- rule\n${END}\n` }, { kit: true });

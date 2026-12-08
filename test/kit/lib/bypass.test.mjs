@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bypassReason } from './bypass.mjs';
+import { bypassReason } from '../../../skills/agent-docs/kit/lib/bypass.mjs';
 
 const ctx = { hooksPath: '.githooks' };
 const deny = [

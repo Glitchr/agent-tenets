@@ -7,11 +7,11 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { makeRepo, cleanup } from './testkit.mjs';
-import { git } from './lib/git.mjs';
-import { readText } from './lib/fsio.mjs';
+import { git } from '../../skills/agent-docs/kit/lib/git.mjs';
+import { readText } from '../../skills/agent-docs/kit/lib/fsio.mjs';
 
 after(cleanup);
-const CLI = join(dirname(fileURLToPath(import.meta.url)), 'agent-docs.mjs');
+const CLI = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'skills', 'agent-docs', 'kit', 'agent-docs.mjs');
 const HUB = '# Hub\n\n## Domains index\n\n## Laws\n';
 /** The kit installed in `root` (the CLI refuses to run from anywhere else); the skill's own copy when none is installed. */
 const installed = (root) => (existsSync(join(root, '.agents/kit/agent-docs.mjs')) ? join(root, '.agents/kit/agent-docs.mjs') : CLI);
