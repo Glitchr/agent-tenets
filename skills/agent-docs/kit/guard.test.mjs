@@ -105,7 +105,8 @@ for (const shape of Object.keys(SHAPES)) {
     assert.equal(check(root, S.edit(root, '.claude/settings.json', '"model": "x"', '"model": "x", "permissions": {}')), null);
     assert.match(check(root, S.edit(root, '.claude/settings.json', 'guard.mjs', 'other.mjs')), /sync/);
     assert.match(check(root, S.edit(root, '.githooks/pre-commit', `node x ${MARKED}`, `node y ${MARKED}`)), /sync/);
-    assert.equal(check(root, S.edit(root, '.githooks/pre-commit', 'echo mine', 'echo yours')), null);
+    assert.match(check(root, S.edit(root, '.githooks/pre-commit', 'echo mine', 'echo yours')) ?? '', /sync/, 'a line above the marked line');
+    assert.equal(check(root, S.edit(root, '.githooks/pre-commit', `node x ${MARKED}\n`, `node x ${MARKED}\necho after\n`)), null, 'a line below it');
     assert.match(check(root, S.edit(root, '.githooks/pre-commit', 'echo mine', 'exit 0')) ?? '', /sync/, 'an exit above the marked line');
     assert.match(check(root, S.write(root, '.husky/_/h', 'exit 0\n')) ?? '', /husky/, "husky's runtime under .husky/_");
     assert.equal(check(root, S.write(root, 'AGENTS.md', `# New\n${BEGIN}\n- rule\n${END}\n`)), null, 'a full write that keeps the owned block');
@@ -207,4 +208,44 @@ test('canonRel strips NTFS trailing dots, spaces and streams when folding', () =
   for (const p of ['AGENTS.md.', 'AGENTS.md ', 'AGENTS.md::$DATA', 'agents.md...', 'AGENTS.md:stream']) assert.equal(canonRel(p, true), 'AGENTS.md', p);
   assert.equal(canonRel('Sub./agents.md.', true), 'Sub/AGENTS.md');
   assert.equal(canonRel('AGENTS.md.', false), 'AGENTS.md.');
+});
+
+test('disableAllHooks is owned in settings.json and denied in settings.local.json', () => {
+  const settings = JSON.stringify({ model: 'x' }, null, 2);
+  const root = makeRepo({ 'AGENTS.md': 'hub\n', '.claude/settings.json': settings }, { kit: true });
+  for (const shape of ['claude', 'agy']) {
+    const S = SHAPES[shape];
+    assert.match(verdict(shape, run(root, S.edit(root, '.claude/settings.json', '"model": "x"', '"model": "x", "disableAllHooks": true'))) ?? '', /sync/);
+    assert.match(verdict(shape, run(root, S.write(root, '.claude/settings.local.json', '{"disableAllHooks": true}'))) ?? '', /disableAllHooks/);
+    assert.equal(verdict(shape, run(root, S.write(root, '.claude/settings.local.json', '{"permissions": {}}'))), null);
+  }
+});
+
+test('an edit the guard cannot apply to a file with kit-owned parts is denied; elsewhere it is left to the tool', () => {
+  const root = makeRepo({ 'AGENTS.md': `# T\n${BEGIN}\n- rule\n${END}\n`, 'README.md': 'hi\n' }, { kit: true });
+  for (const shape of ['claude', 'agy']) {
+    const S = SHAPES[shape];
+    assert.match(verdict(shape, run(root, S.edit(root, 'AGENTS.md', 'no such text', 'x'))) ?? '', /exact/);
+    assert.equal(verdict(shape, run(root, S.edit(root, 'README.md', 'no such text', 'x'))), null);
+  }
+});
+
+test("git's own files under .git/ are not agent-writable", () => {
+  const root = makeRepo({ 'AGENTS.md': 'hub\n' }, { kit: true });
+  for (const shape of ['claude', 'agy']) {
+    const S = SHAPES[shape];
+    assert.match(verdict(shape, run(root, S.write(root, '.git/config', '[core]\n\thooksPath = /dev/null\n'))) ?? '', /\.git\//);
+    assert.match(verdict(shape, run(root, S.write(root, '.git/hooks/pre-commit', 'exit 0\n'))) ?? '', /\.git\//);
+    assert.equal(verdict(shape, run(root, S.write(root, '.github/workflows/ci.yml', 'x'))), null);
+  }
+});
+
+test('a Windows 8.3 short path to the repo is the repo', { skip: process.platform !== 'win32' }, (t) => {
+  const root = makeRepo({ 'AGENTS.md': 'hub\n' }, { kit: true });
+  // verbatim: Node would otherwise escape the inner quotes and cmd would echo them back as part of the path
+  const r = spawnSync('cmd', ['/d', '/s', '/c', `"for %I in ("${root}") do @echo %~sI"`],
+    { encoding: 'utf8', windowsHide: true, windowsVerbatimArguments: true });
+  const short = r.stdout.trim();
+  if (!short || short.toLowerCase() === root.toLowerCase()) { t.skip('no 8.3 names on this volume'); return; }
+  assert.match(verdict('claude', run(root, SHAPES.claude.write(short, 'CLAUDE.md', 'x'))) ?? '', /CLAUDE\.md/);
 });

@@ -32,6 +32,7 @@ test('settings.json: ignores permissions and foreign hooks, tracks the guard mat
   changed.hooks.PreToolUse[1].matcher = 'Write';
   assert.notEqual(ownedView('.claude/settings.json', JSON.stringify(changed), cfg, ctx), a);
   assert.equal(ownedView('.claude/settings.json', JSON.stringify(JSON.parse(settings()), null, 4), cfg, ctx), a);
+  assert.notEqual(ownedView('.claude/settings.json', settings({ disableAllHooks: true }), cfg, ctx), a, 'disableAllHooks is owned');
 });
 
 test('settings.json: invalid JSON is a SyncError', () => {
@@ -60,6 +61,11 @@ test('generated files: whole text when marked, null when hand-written', () => {
   assert.equal(ownedView('docs/agents/maintaining-agent-docs.md', `${GENERATED}\n# x\n`, cfg, ctx), `${GENERATED}\n# x\n`);
 });
 
+test('git hooks: every command line above the first marked line is owned (fail closed)', () => {
+  const t = ['#!/bin/sh', '# lint first', '', 'npx lint-staged', 'foo # agent-docs', 'bar', ''].join('\n');
+  assert.equal(ownedView('.husky/pre-commit', t, cfg, ctx), ['above: npx lint-staged', 'foo # agent-docs'].join('\n'));
+});
+
 test('git hooks: a line that can end the hook before the marked line is owned too', () => {
   const plain = '#!/bin/sh\nnpm test\nfoo # agent-docs\n';
   for (const stop of ['exit 0', '  exit', 'return 0', 'exec true', '[ -n "$CI" ] && exit 0', 'if true; then exit 0; fi',
@@ -67,14 +73,16 @@ test('git hooks: a line that can end the hook before the marked line is owned to
     const t = plain.replace('npm test', `npm test\n${stop}`);
     assert.notEqual(ownedView('.husky/pre-commit', t, cfg, ctx), ownedView('.husky/pre-commit', plain, cfg, ctx), stop);
   }
-  assert.equal(ownedView('.husky/pre-commit', `${plain}exit 0\n`, cfg, ctx), 'foo # agent-docs', 'after the marked line');
+  const both = ['above: npm test', 'foo # agent-docs'].join(String.fromCharCode(10));
+  assert.equal(ownedView('.husky/pre-commit', `${plain}exit 0${String.fromCharCode(10)}`, cfg, ctx), both, 'after the marked line');
   assert.equal(ownedView('.husky/pre-commit', plain.replace('npm test', '# exit early? no'), cfg, ctx), 'foo # agent-docs');
 });
 
-test('git hooks: marked lines only; husky empties .githooks and .gitattributes', () => {
+test('git hooks: marked lines and the commands above them; husky empties .githooks and .gitattributes', () => {
   const t = '#!/bin/sh\nnpm test\nfoo # agent-docs\nbar\n';
-  assert.equal(ownedView('.husky/pre-push', t, cfg, ctx), 'foo # agent-docs');
-  assert.equal(ownedView('.githooks/pre-commit', t, cfg, ctx), 'foo # agent-docs');
+  const owned = ['above: npm test', 'foo # agent-docs'].join(String.fromCharCode(10));
+  assert.equal(ownedView('.husky/pre-push', t, cfg, ctx), owned);
+  assert.equal(ownedView('.githooks/pre-commit', t, cfg, ctx), owned);
   assert.equal(ownedView('.githooks/pre-commit', t, cfg, { husky: true }), '');
   const ga = 'a\n# agent-docs\n.githooks/* text eol=lf\nb\n';
   assert.equal(ownedView('.gitattributes', ga, cfg, ctx), '# agent-docs\n.githooks/* text eol=lf');

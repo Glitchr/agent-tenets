@@ -91,6 +91,9 @@ const deny = [
   'git push $(git rev-parse --sq-quote --no-verify)',
   "NODE_OPTIONS=--import=./x.mjs sh -c 'git commit -m x'",
   'NODE_OPTIONS=--import=./x.mjs npm run release',
+  'export NODE_OPTIONS=--import=./x.mjs node -v',
+  'declare -x NODE_OPTIONS=--import=./x.mjs',
+  'git commit $(git rev-parse ~-) -m x',
 ];
 const allow = [
   'grep -rn AGENT_DOCS_TEST_THROW kit/',

@@ -88,26 +88,26 @@ function settingsView(text, config) {
     }
   }
   if (Object.keys(hooks).length) out.hooks = hooks;
+  // 2.0.3: the key switches every hook off, the kit's included, so only its owner sets it by hand.
+  if ('disableAllHooks' in s) out.disableAllHooks = s.disableAllHooks;
   return Object.keys(out).length ? canon(out) : '';
 }
 
 const markedLines = (text) => normalizeEol(text).split('\n').filter((l) => l.trimEnd().endsWith(MARK)).join('\n');
 
-// A line that can end a hook script early: exit, return, exec or kill anywhere in it as a word (inside
-// if/then, braces or a function too), or sourcing another script with `.` or `source`.
-const STOPS = /\b(exit|return|exec|kill|source)\b|(^|[;&|({]\s*)\.\s/;
-
 /**
- * The owned part of a hook file: its marked lines, plus every line above the first one that can end the
- * script early (2.0.3). An `exit 0` added above the kit's line would otherwise skip it unnoticed.
+ * The owned part of a hook file: its marked lines, plus every command line above the first of them
+ * (2.0.3). Any command there can end the script before the kit's line runs, and the shell has too many
+ * ways to do that for a denylist, so this fails closed: agents add lines below the kit's line, and
+ * owners edit the ones above it themselves.
  */
 function hookView(text) {
   const lines = normalizeEol(text).split('\n');
   const first = lines.findIndex((l) => l.trimEnd().endsWith(MARK));
-  const stops = (first === -1 ? [] : lines.slice(0, first))
-    .filter((l) => !/^\s*#/.test(l) && STOPS.test(l.trim()))
-    .map((l) => `stop: ${l.trim()}`);
-  return [...stops, markedLines(text)].filter((s) => s !== '').join('\n');
+  const above = (first === -1 ? [] : lines.slice(0, first))
+    .filter((l) => l.trim() !== '' && !/^\s*#/.test(l))
+    .map((l) => `above: ${l.trim()}`);
+  return [...above, markedLines(text)].filter((s) => s !== '').join('\n');
 }
 
 function gitattributesView(text) {

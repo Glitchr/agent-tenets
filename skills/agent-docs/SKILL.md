@@ -265,7 +265,7 @@ directory file exists. Never put a directory file under a vendored directory.
 reserved `agent-docs-*` keys, `.claude/rules/<dir>.md` adapters, the kit's keys in `.claude/settings.json`
 (the guard and version-notice hooks, and `claudeMdExcludes` for vendored directories), the hub's block
 between `<!-- agent-docs:begin -->` and `<!-- agent-docs:end -->`, `docs/agents/maintaining-agent-docs.md`,
-and one marked line in each git hook (husky's when the repo uses husky, else `.githooks/`). Change their
+and one marked line in each git hook (husky's when the repo uses husky, else `.githooks/`), plus every command above that line. Change their
 sources (a directory `AGENTS.md`, `config.json`) and rerun `sync`.
 
 The per-tool delivery the kit generates (measured 2026-12-07 with Claude Code 2.1.337 and agy 1.5.25):

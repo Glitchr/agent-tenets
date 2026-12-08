@@ -5,8 +5,8 @@
 //   G1 no CLAUDE.md / CLAUDE.local.md      G2 no growing AGENTS.md past its budget
 //   G3 no edits to kit-owned parts         G4 no git-hook bypass from a shell call (D9)
 // Fails open on every error: Claude gets empty output, agy {"decision":"allow"}. Always exits 0.
-import { readFileSync } from 'node:fs';
-import { resolve, relative, dirname, isAbsolute, sep, posix } from 'node:path';
+import { readFileSync, realpathSync } from 'node:fs';
+import { resolve, relative, dirname, basename, join, isAbsolute, sep, posix } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { runEntry } from './lib/entry.mjs';
 import { parseCall, formatDecision } from './lib/calls.mjs';
@@ -20,6 +20,7 @@ import { bytes } from './lib/text.mjs';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const CONFIG = '.agents/kit/config.json';
+const SETTINGS_LOCAL = '.claude/settings.local.json';
 const CLAUDE_FILE = /^claude(\.local)?\.md$/i;
 
 const CLAUDE_FIX = 'Put Claude-only notes in `.claude/rules/claude.md`; repo rules go in `AGENTS.md`.';
@@ -49,11 +50,26 @@ export function canonRel(path, fold = FOLD_CASE) {
   return rel;
 }
 
+/**
+ * `p` with its nearest existing ancestor canonicalized, so an 8.3 short name (`C:\PROGRA~1`), a different
+ * drive-letter case or a link to the repo all compare equal to the root (2.0.3). The missing tail is kept.
+ */
+function realish(p) {
+  const tail = [];
+  for (let cur = p; ;) {
+    try { return join(realpathSync.native(cur), ...tail); } catch { /* not there yet: go up */ }
+    const up = dirname(cur);
+    if (up === cur) return p;
+    tail.unshift(basename(cur));
+    cur = up;
+  }
+}
+
 /** Repo-relative '/' path of the call's target, or null when it is outside the repo or has none. */
 function targetRel(root, call, cwd) {
   if (!call.path) return null;
   const abs = resolve(typeof cwd === 'string' && cwd !== '' ? cwd : process.cwd(), call.path);
-  const rel = relative(root, abs);
+  const rel = relative(realish(root), realish(abs));
   if (rel === '' || rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) return null;
   return canonRel(rel.split(sep).join('/'));
 }
@@ -69,6 +85,9 @@ const sameRel = (a, b) => (FOLD_CASE ? a.toLowerCase() === b.toLowerCase() : a =
 /** Deny text for a write under `.agents/kit/` other than config.json: the installer and `sync` own that code. */
 function kitCode(rel) {
   const lower = FOLD_CASE ? rel.toLowerCase() : rel;
+  if (lower.startsWith('.git/')) {
+    return `Blocked: \`${rel}\` is git's own state (config, hooks), which decides whether the repo's hooks run. Its owner changes it with \`git config\` in their own terminal.`;
+  }
   if (lower.startsWith('.husky/_/')) {
     return `Blocked: \`${rel}\` is husky's generated runtime; every git hook runs through it. \`npx husky\` regenerates it.`;
   }
@@ -86,6 +105,21 @@ function g1(rel, config) {
 /** The file after the call, or null when it can't be computed (the tool then fails on its own). */
 function resultOf(call, before) {
   return call.apply(before ?? '');
+}
+
+/**
+ * An edit the guard can't replay (its target text isn't found). The tool's own matching can differ from
+ * ours (line endings, Unicode), so on a file with kit-owned parts that gap fails closed (2.0.3).
+ */
+function unappliable(rel, config, before) {
+  let owned;
+  try { owned = ownedView(rel, before, config, { husky: false }) ?? ''; } catch { return null; }
+  return owned === '' ? null
+    : `Blocked: the guard could not find this edit's target in \`${rel}\`, which has kit-owned parts; make the edit target exact text from the file.`;
+}
+
+function disablesHooks(text) {
+  try { return Boolean(JSON.parse(text)?.disableAllHooks); } catch { return false; }
 }
 
 function g3(root, call, rel, config, before, after) {
@@ -147,7 +181,10 @@ export function decide(call, root, cwd) {
   if (kitFile) return kitFile;
   const before = readText(root, rel);
   const after = resultOf(call, before);
-  if (after === null) return null;
+  if (after === null) return unappliable(rel, config, before);
+  if (sameRel(rel, SETTINGS_LOCAL) && disablesHooks(after)) {
+    return `Blocked: \`disableAllHooks\` in \`${rel}\` switches off every hook, this guard and the version notice included. Its owner sets it by hand if they mean to.`;
+  }
   if (sameRel(rel, CONFIG)) {
     try { parseConfig(after); } catch {
       return `Blocked: \`${CONFIG}\` would no longer parse, and the kit would fall back to its defaults; keep it valid JSON.`;

@@ -46,11 +46,11 @@ Run `node .agents/kit/agent-docs.mjs check` at any time. Each failure names its 
 - K9 kit files differ from the release: review the change as code, or rerun the skill's upgrade.
 - K10 the skill is vendored in the repo (`.claude/skills/agent-docs/` or `.agents/skills/agent-docs/`): remove it and install the skill per machine.
 
-The guard (G1-G4) denies, as an agent writes, a `CLAUDE.md`, an edit that pushes the hub past budget, a change to a generated part, and a bypass of the git hooks.
+The guard (G1-G4) denies, as an agent writes, a `CLAUDE.md`, an edit that pushes the hub past budget, a change to a generated part, and a bypass of the git hooks. Generated parts include the kit code under `.agents/kit/` (only `config.json` is editable, and only into valid JSON), husky's runtime under `.husky/_/`, and in each git hook the kit's line plus every command above it: add your own commands below the kit's line, or edit the ones above it yourself. It also denies agent writes under `.git/` and `disableAllHooks` in `.claude/settings.json` or `.claude/settings.local.json`, since either can switch the hooks off.
 
 ## Bypassing hooks
 
-Agents never bypass the git hooks (`--no-verify`, `HUSKY=0`, changing `core.hooksPath`). A bypass is the owner's, run in their own terminal. The guard that blocks agent bypasses is best effort (it parses commands, so `eval` or variable indirection can slip past it); the git hooks plus CI are the backstop. `AGENT_DOCS_TEST_THROW` exists for the kit's own tests only; the guard denies it on git calls like `HUSKY=0`.
+Agents never bypass the git hooks (`--no-verify`, `HUSKY=0`, changing `core.hooksPath`). A bypass is the owner's, run in their own terminal. The guard that blocks agent bypasses is best effort: it reads substitutions, `eval`, pipes into a shell and `NODE_OPTIONS` preloads, but a script file or variable indirection can still slip past it. The git hooks plus CI are the backstop.
 
 ## Claude launch directory
 

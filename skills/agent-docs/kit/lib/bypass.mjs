@@ -12,9 +12,11 @@ const SUB = new RegExp(`${MARK}([0-9]+)${MARK}`, 'g');
 const hasSub = (t) => t.includes(MARK);
 // The exact substitutions whose output can't carry a flag: git refuses ref names that start with "-", and
 // no other option is allowed (`rev-parse --flags` and `--sq-quote` echo their arguments back).
-const REF = String.raw`[\w./@{}^~][\w./@{}^~-]*`;
+// A ref starts with a letter, digit, _ or @ (`@{u}`): a leading `~` is tilde expansion, and `-` an option.
+const REF = String.raw`[A-Za-z0-9_@][\w./@{}^~-]*`;
 const SAFE_SUB = new RegExp(String.raw`^\s*git\s+(branch\s+--show-current|rev-parse\s+(--abbrev-ref\s+)?${REF}|symbolic-ref\s+(--short\s+)?HEAD|merge-base\s+${REF}\s+${REF})\s*$`);
-const WRAPPERS = new Set(['env', 'export', 'sudo', 'nohup', 'command', 'exec', 'xargs', 'set', 'time', 'nice', 'builtin']);
+const WRAPPERS = new Set(['env', 'export', 'sudo', 'nohup', 'command', 'exec', 'xargs', 'set', 'time', 'nice', 'builtin',
+  'declare', 'typeset', 'readonly', 'local']);
 const GIT_CONFIG_ENV = /^GIT_CONFIG_(PARAMETERS|COUNT|KEY_\w+|VALUE_\w+)$/i;
 const VALUE_SHORT = new Set(['m', 'F', 'C', 'c', 't']); // take the rest of the token, or the next token
 const ATTACHED_SHORT = new Set(['u', 'S']); // take the rest of the token only
@@ -185,6 +187,8 @@ function leadingAssignments(tokens) {
   return out;
 }
 
+// Builtins that keep an assignment for later commands in the same shell.
+const PERSIST = new Set(['export', 'set', 'setx', 'declare', 'typeset', 'readonly', 'local', 'set-item', 'si', 'new-item', 'set-content', 'set-variable']);
 const LOADER = /(^|\s)(--import|--require|-r|--loader|--experimental-loader)(=|\s|$)/;
 const nodeOptionsLoads = (name, value) => /^NODE_OPTIONS$/i.test(name) && LOADER.test(value);
 const NODE_OPTIONS_WHY = 'NODE_OPTIONS with --import, --require or --loader runs code inside the git hooks, which can skip them.';
@@ -225,7 +229,8 @@ function analyze(tokens, hooksPath, subs) {
   // A NODE_OPTIONS preload runs code inside the kit's hooks if anything under it runs git. It is allowed
   // only for a statement whose command is `node` itself (`NODE_OPTIONS='--import tsx' node x.ts`).
   const command = tokens.find((t) => !/^(?:\$env:)?[A-Za-z_]\w*=/.test(t) && !WRAPPERS.has(baseName(t)) && !t.startsWith('-'));
-  const plainNode = command !== undefined && baseName(command) === 'node' && !tokens.some(isGit);
+  const persists = tokens.some((t) => PERSIST.has(t.toLowerCase())) || /^\$env:/i.test(tokens[0] ?? '');
+  const plainNode = command !== undefined && baseName(command) === 'node' && !tokens.some(isGit) && !persists;
   for (const [name, value] of leadingAssignments(tokens)) {
     if (nodeOptionsLoads(name, value) && !plainNode) return NODE_OPTIONS_WHY;
   }
