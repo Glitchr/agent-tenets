@@ -107,6 +107,14 @@ const deny = [
   'sh -s <<EOF\ngit commit --no-verify -m x\nEOF',
   "cat <<'EOF' | bash\nHUSKY=0 git push\nEOF",
   'cat <<EOF\n$(HUSKY=0 git commit -m x)\nEOF',
+  // 2.3.1 review: a body is data only for a known reader; anything else, or a misread `<<`, fails closed.
+  "source /dev/stdin <<'EOF'\nHUSKY=0 git commit -m x\nEOF",
+  "bash -c 'source /dev/stdin' <<'EOF'\nHUSKY=0 git commit -m x\nEOF",
+  'cat <<< hi\nHUSKY=0 git commit -m x',
+  '# <<EOF\nHUSKY=0 git commit -m x\nEOF',
+  '(( x = 1<<2 ))\nHUSKY=0 git commit -m x\n2',
+  'git pull --no-verify',
+  'git merge $(echo --no-verify) feature',
 ];
 const allow = [
   'grep -rn AGENT_DOCS_TEST_THROW kit/',
@@ -147,6 +155,8 @@ const allow = [
   "cat > notes.md <<'EOF'\nrun HUSKY=0 git commit only in your own terminal\nEOF",
   "node - <<EOF && git status\nconsole.log('git commit --no-verify is banned')\nEOF",
   'git merge -n feature',
+  "git commit -F - <<'EOF'\nfix: x\n\nnever use --no-verify\nEOF",
+  'git rebase -i $(git merge-base HEAD main)',
 ];
 
 for (const c of deny) test(`denies: ${c}`, () => assert.match(bypassReason(c, ctx) ?? '', /terminal/));

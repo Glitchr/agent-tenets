@@ -27,7 +27,8 @@ The kit has no runtime dependencies beyond Node 22+, and it never contacts the n
 The guard is a seatbelt for well-meaning agents, not a sandbox. It stops common mistakes: creating a
 `CLAUDE.md`, growing `AGENTS.md` past its budget, editing kit-owned files, and skipping the git hooks.
 It reads `--no-verify`, `HUSKY=0`, `core.hooksPath`, substitutions, `eval`, heredocs fed to a shell and
-`NODE_OPTIONS` preloads in shell calls (a heredoc fed to any other program is data), and it denies writes to the git dir and to Claude settings that would set `disableAllHooks`
+`NODE_OPTIONS` preloads in shell calls (a heredoc body is data only when a reader such as `cat`, `git`,
+`python` or `node` owns it), and it denies writes to the git dir and to Claude settings that would set `disableAllHooks`
 or `env` that turns the hooks off (`HUSKY=0`, `GIT_CONFIG_*`, a `NODE_OPTIONS` preload). In
 `.agents/kit/config.json` it denies an edit that turns `ci` off, switches `profile` from `full` to
 `lite`, turns `rulesChangedTrailer` off, moves `staleness` or `referenceCheck` back to `warn`, or

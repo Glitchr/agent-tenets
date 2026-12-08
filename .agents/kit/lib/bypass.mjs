@@ -117,7 +117,10 @@ function tokenize(cmd, subs = []) {
   let pending = [];
   for (let i = 0; i < cmd.length; i++) {
     const ch = cmd[i];
-    if (ch === '<' && cmd[i + 1] === '<' && cmd[i + 2] !== '<') {
+    if (ch === '<' && cmd[i + 1] === '<' && cmd[i + 2] === '<') {
+      word = (word ?? '') + '<<<'; // a here-string: its word is data on this line, not a heredoc
+      i += 2;
+    } else if (ch === '<' && cmd[i + 1] === '<') {
       endWord();
       const doc = parseHeredocStart(cmd, i + 2);
       pending.push({ ...doc, owner: words });
@@ -206,7 +209,13 @@ function cleanArgs(args) {
 }
 
 // 2.3.1: every subcommand whose --no-verify skips a hook the kit installs (commit-msg, pre-push, pre-commit).
-const NO_VERIFY_SUBS = new Set(['commit', 'push', 'merge', 'am', 'rebase']);
+const NO_VERIFY_SUBS = new Set(['commit', 'push', 'merge', 'am', 'rebase', 'pull']);
+// 2.3.1: programs that read a heredoc body as data and never run it as shell. A script they run can still
+// call git, the same gap as a script file (SECURITY.md).
+const STDIN_READERS = new Set(['cat', 'tee', 'head', 'tail', 'grep', 'wc', 'sort', 'git', 'python', 'python3', 'py',
+  'node', 'deno', 'bun', 'ruby', 'perl', 'jq']);
+/** The statement's command: its first word that is not an assignment, a wrapper or a flag. */
+const commandWord = (tokens) => tokens.find((t) => !/^(?:\$env:)?[A-Za-z_]\w*=/.test(t) && !WRAPPERS.has(baseName(t)) && !t.startsWith('-'));
 const isNoVerifyLong =(t) => t.length >= '--no-ve'.length && '--no-verify'.startsWith(t) && t.startsWith('--no-ve');
 
 function hooksPathChange(args, hooksPath) {
@@ -304,7 +313,7 @@ function gitGlobals(tokens, start, hooksPath) {
 function analyze(tokens, hooksPath, subs) {
   // A NODE_OPTIONS preload runs code inside the kit's hooks if anything under it runs git. It is allowed
   // only for a statement whose command is `node` itself (`NODE_OPTIONS='--import tsx' node x.ts`).
-  const command = tokens.find((t) => !/^(?:\$env:)?[A-Za-z_]\w*=/.test(t) && !WRAPPERS.has(baseName(t)) && !t.startsWith('-'));
+  const command = commandWord(tokens);
   const persists = tokens.some((t) => PERSIST.has(t.toLowerCase())) || /^\$env:/i.test(tokens[0] ?? '');
   const plainNode = command !== undefined && baseName(command) === 'node' && !tokens.some(isGit) && !persists;
   for (const [name, value] of leadingAssignments(tokens)) {
@@ -330,7 +339,7 @@ function analyze(tokens, hooksPath, subs) {
     }
     if (NO_VERIFY_SUBS.has(sub)) {
       for (const t of args) {
-        for (const [, n] of sub === 'commit' || sub === 'push' ? t.matchAll(SUB) : []) {
+        for (const [, n] of t.matchAll(SUB)) {
           if (!SAFE_SUB.test(subs[n])) return `a command substitution in git ${sub}'s arguments hides them from the guard.`;
         }
         if (isNoVerifyLong(t)) return '--no-verify skips the git hooks.';
@@ -374,13 +383,15 @@ function findBypass(command, hooksPath) {
     const why = analyze(tokens, hooksPath, subs);
     if (why) return why;
     const head = baseName(tokens[0]);
-    // 2.3.1: a heredoc body is stdin. A shell with no -c runs it; any other program only reads it, but an
-    // unquoted body still expands its substitutions.
+    // 2.3.1: a heredoc body is stdin. It is data only when a known reader owns it, and an unquoted body
+    // still expands its substitutions. Any other owner (a shell, `source`, a misread `<<`) fails closed.
     for (const { body, quoted } of tokens.heredocs ?? []) {
-      if (tokens.some((t) => SHELLS.has(baseName(t))) && !tokens.some((t) => SHELL_FLAG.test(t))) {
+      if (STDIN_READERS.has(baseName(commandWord(tokens) ?? ''))) {
+        if (!quoted) subs.push(...bodySubstitutions(body));
+      } else {
         const inner = findBypass(body, hooksPath);
         if (inner) return inner;
-      } else if (!quoted) subs.push(...bodySubstitutions(body));
+      }
     }
     // `... | sh` or `... | iex` runs what the earlier statements print: read each of their words, and each
     // heredoc body they print, as a command.
