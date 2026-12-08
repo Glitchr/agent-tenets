@@ -21,6 +21,12 @@ import { bytes, normalizeEol } from './lib/text.mjs';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const CONFIG = '.agents/kit/config.json';
+/** The tools the guard won't let an agent drop from `tools`, in reporting order, with what dropping each costs. */
+const TOOL_STAKES = {
+  'claude-code': 'the 200-line hub cap, the Claude adapters and this guard\'s Claude hook',
+  agy: 'agy\'s byte cap on the hub and the agy guard and directory-rule hooks',
+  codex: 'Codex\'s byte cap on each `AGENTS.md` chain',
+};
 const SETTINGS = '.claude/settings.json';
 const SETTINGS_LOCAL = '.claude/settings.local.json';
 const CLAUDE_FILE = /^claude(\.local)?\.md$/i;
@@ -266,6 +272,15 @@ export function decide(call, root, cwd) {
     if (was?.rulesChangedTrailer === 'required' && next.rulesChangedTrailer !== 'required') {
       return 'Blocked: turning `rulesChangedTrailer` off lets commits drop rule lines without saying why. Its owner changes it by hand.';
     }
+    if (was?.staleness === 'strict' && next.staleness !== 'strict') {
+      return 'Blocked: switching `staleness` from `strict` to `warn` lets a push go out with stale spokes. Its owner changes it by hand.';
+    }
+    if (was?.referenceCheck === 'error' && next.referenceCheck !== 'error') {
+      return 'Blocked: switching `referenceCheck` from `error` to `warn` lets dead links and paths (K5) through. Its owner changes it by hand.';
+    }
+    // Dropping a tool drops its budget; for claude-code and agy the next sync also strips that tool's guard hook.
+    const gone = Object.keys(TOOL_STAKES).find((t) => (was?.tools ?? []).includes(t) && !next.tools.includes(t));
+    if (gone) return `Blocked: removing \`${gone}\` from \`tools\` drops ${TOOL_STAKES[gone]}. Its owner changes it by hand.`;
     return null;
   }
   return g3(root, call, rel, config, before, after) ?? (ok ? g2(root, rel, config, before, after) : null);
