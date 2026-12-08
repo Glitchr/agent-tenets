@@ -3,6 +3,10 @@
 One `## <version>` section per release. Each section is a numbered list of manual steps the skill
 performs and reports after installing that version, or `none`.
 
+## 2.0.2
+
+none
+
 ## 2.0.1
 
 none

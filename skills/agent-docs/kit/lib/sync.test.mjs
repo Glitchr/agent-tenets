@@ -52,6 +52,20 @@ test('husky repo: foreign lines, settings and hooks preserved; sync is idempoten
   assert.deepEqual(again.deletes, []);
 });
 
+test('the Claude guard and version-notice hooks carry a 10 s timeout, also when upgrading an entry without one', () => {
+  const old = {
+    PreToolUse: [{ matcher: 'Write|Edit|Bash|PowerShell', hooks: [{ type: 'command', command: 'node "${CLAUDE_PROJECT_DIR}/.agents/kit/guard.mjs"' }] }],
+    SessionStart: [{ hooks: [{ type: 'command', command: 'node "${CLAUDE_PROJECT_DIR}/.agents/kit/agent-docs.mjs" version-notice' }] }],
+  };
+  const root = makeRepo({ 'AGENTS.md': HUB, '.claude/settings.json': JSON.stringify({ hooks: old }, null, 2) });
+  sync(root);
+  const s = JSON.parse(readText(root, '.claude/settings.json'));
+  assert.equal(s.hooks.PreToolUse.length, 1);
+  assert.equal(s.hooks.PreToolUse[0].hooks[0].timeout, 10);
+  assert.equal(s.hooks.SessionStart.length, 1);
+  assert.equal(s.hooks.SessionStart[0].hooks[0].timeout, 10);
+});
+
 test('husky full: creates pre-commit line and commit-msg, each ending with its marked line', () => {
   const root = makeRepo({ 'AGENTS.md': HUB, '.husky/pre-push': 'npm test\n' }, { husky: true });
   sync(root);

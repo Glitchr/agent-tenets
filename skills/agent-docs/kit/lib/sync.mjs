@@ -16,9 +16,9 @@ const MAINTAINING = 'docs/agents/maintaining-agent-docs.md';
 const CLAUDE_KIT = 'node "${CLAUDE_PROJECT_DIR}/.agents/kit/';
 const GUARD_GROUP = {
   matcher: 'Write|Edit|Bash|PowerShell',
-  hooks: [{ type: 'command', command: `${CLAUDE_KIT}guard.mjs"` }],
+  hooks: [{ type: 'command', command: `${CLAUDE_KIT}guard.mjs"`, timeout: 10 }],
 };
-const START_GROUP = { hooks: [{ type: 'command', command: `${CLAUDE_KIT}agent-docs.mjs" version-notice` }] };
+const START_GROUP = { hooks: [{ type: 'command', command: `${CLAUDE_KIT}agent-docs.mjs" version-notice`, timeout: 10 }] };
 const SCRIPT_HEAD = '#!/bin/sh\nset -e\n';
 
 /** Replace the first element `owned` matches with `planned`, drop later matches, append when none matched. */
