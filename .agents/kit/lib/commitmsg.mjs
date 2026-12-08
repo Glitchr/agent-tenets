@@ -1,5 +1,6 @@
 // The commit-msg rule-removal gate: law lines present in HEAD (or in both merge parents) but absent
-// from the commit being made need a `Rules-Changed:` trailer.
+// from the commit being made need a `Rules-Changed:` trailer, unless the index config has `profile: "lite"`
+// or `rulesChangedTrailer: "off"`.
 import { DEFAULT_CONFIG, parseConfig } from './config.mjs';
 import { ConfigError, SyncError } from './errors.mjs';
 import { directoryRules } from './discover.mjs';
@@ -45,7 +46,8 @@ function lawsAt(root, rev, { strict, warn }) {
 /** Law lines the commit being made removes; `profile` is the index config's. */
 export function removedByCommit(root, warn) {
   const result = lawsAt(root, ':', { strict: true, warn });
-  if (result.config.profile === 'lite' || !revExists(root, 'HEAD')) return { profile: result.config.profile, removed: [] };
+  const skip = result.config.profile === 'lite' || result.config.rulesChangedTrailer === 'off';
+  if (skip || !revExists(root, 'HEAD')) return { profile: result.config.profile, removed: [] };
   const head = lawsAt(root, 'HEAD', { strict: false, warn }).laws;
   if (mergeInProgress(root)) {
     const other = lawsAt(root, 'MERGE_HEAD', { strict: false, warn }).laws;

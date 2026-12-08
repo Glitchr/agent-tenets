@@ -159,7 +159,7 @@ export function planSync({ root, config, files, read, modes }) {
 
   const docCur = read(MAINTAINING);
   if (docCur !== null && !isGenerated(docCur)) throw new SyncError(`rename ${MAINTAINING}, then rerun \`sync\``);
-  consider(MAINTAINING, maintainingDoc({ version: config.kitVersion, profile: config.profile, ci: config.ci }));
+  consider(MAINTAINING, maintainingDoc({ version: config.kitVersion, profile: config.profile, ci: config.ci, trailer: config.rulesChangedTrailer }));
 
   // the opt-in CI workflow (2.1.0): written whole for ci "github", deleted when generated and ci is off
   const ciCur = read(CI_WORKFLOW);

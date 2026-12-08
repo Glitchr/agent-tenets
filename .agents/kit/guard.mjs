@@ -254,10 +254,17 @@ export function decide(call, root, cwd) {
     try { next = parseConfig(after); } catch {
       return `Blocked: \`${CONFIG}\` would no longer parse, and the kit would fall back to its defaults; keep it valid JSON.`;
     }
-    let ciWas = null;
-    try { ciWas = parseConfig(before).ci; } catch { /* malformed or absent: nothing to protect */ }
-    if (ciWas === 'github' && next.ci !== 'github') {
+    // A missing file reads as the defaults (profile full, trailer required); a malformed one protects nothing.
+    let was = null;
+    try { was = parseConfig(before); } catch { /* malformed: nothing to protect */ }
+    if (was?.ci === 'github' && next.ci !== 'github') {
       return `Blocked: turning \`ci\` off removes the CI backstop (\`.github/workflows/agent-docs.yml\`). Its owner changes it by hand.`;
+    }
+    if (was?.profile === 'full' && next.profile === 'lite') {
+      return 'Blocked: switching `profile` from `full` to `lite` turns off the commit-msg and pre-push hooks and checks K5, K6 and K8. Its owner changes it by hand.';
+    }
+    if (was?.rulesChangedTrailer === 'required' && next.rulesChangedTrailer !== 'required') {
+      return 'Blocked: turning `rulesChangedTrailer` off lets commits drop rule lines without saying why. Its owner changes it by hand.';
     }
     return null;
   }
