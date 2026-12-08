@@ -1,0 +1,25 @@
+{
+  "kitVersion": "2.0.3",
+  "profile": "lite",
+  "tools": [
+    "claude-code",
+    "agy"
+  ],
+  "budget": {
+    "maxLines": 200,
+    "maxBytes": 23900,
+    "warnBytes": 22000,
+    "codexChainBytes": 32768
+  },
+  "vendored": [
+    "node_modules/",
+    "vendor/",
+    "dist/",
+    ".venv/"
+  ],
+  "lawSections": [],
+  "lawLineMaxChars": 300,
+  "staleness": "warn",
+  "referenceCheck": "warn",
+  "referenceAllowlist": []
+}

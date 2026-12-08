@@ -1,11 +1,11 @@
 # agent-tenets
 
 [![release](https://img.shields.io/github/v/release/Glitchr/agent-tenets)](https://github.com/Glitchr/agent-tenets/releases)
-[![ci](https://github.com/Glitchr/agent-tenets/actions/workflows/ci.yml/badge.svg)](https://github.com/Glitchr/agent-tenets/actions/workflows/ci.yml)
+[![tests](https://github.com/Glitchr/agent-tenets/actions/workflows/release.yml/badge.svg)](https://github.com/Glitchr/agent-tenets/actions/workflows/release.yml)
 [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-An Agent Skill that turns a repo's docs into a short `AGENTS.md` every coding agent loads, plus one
-doc per subsystem written from the code, and installs a kit of checks, git hooks and agent guards
+An Agent Skill that turns a repo's docs into a short `AGENTS.md` that Claude Code, Codex and
+Antigravity load natively, plus one doc per subsystem written from the code, and installs a kit of checks, git hooks and agent guards
 that keeps them that way.
 
 Measured on Claude Code and Antigravity's agy CLI. Codex reads the same `AGENTS.md` natively, and the
@@ -20,6 +20,14 @@ npx skills add Glitchr/agent-tenets -g -a claude-code -a antigravity-cli
 Add `-a codex` for Codex. On Windows without symlink rights, add `--copy`. Always pass `-g`: a
 project-level install puts the skill inside the repo you are documenting, and the kit's check K10
 fails on that.
+
+Claude Code can also install it as a plugin from this repo's marketplace, which tracks every commit on
+`main`. The skill is then named `agent-tenets:agent-docs`.
+
+```text
+/plugin marketplace add Glitchr/agent-tenets
+/plugin install agent-tenets@agent-tenets
+```
 
 Then ask your agent in plain words:
 
@@ -96,7 +104,7 @@ The skill writes the docs once. After that, the kit in `.agents/kit/` does the u
 | `pre-commit` | `check --staged`: hub budget (K1), no `CLAUDE.md` (K2), kit-owned files untouched (K3), dead links and paths (K5), law-line length (K6), every spoke linked from the hub (K8), and four more |
 | `commit-msg` | a commit that removes or rewrites a law line needs a `Rules-Changed:` trailer saying why |
 | `pre-push` | lists spokes whose `covers:` files changed without them |
-| each agent tool call | the guard denies creating `CLAUDE.md`, growing the hub past budget, editing kit-owned files, and `--no-verify` or `HUSKY=0` |
+| each Write, Edit or shell call | the guard denies creating `CLAUDE.md`, growing the hub past budget, editing kit-owned files, and `--no-verify` or `HUSKY=0` |
 
 Add a `CLAUDE.md` and the commit stops:
 
@@ -110,11 +118,37 @@ A clean repo prints nothing and exits 0.
 The `lite` profile runs the commit checks only; `full` adds the `commit-msg` and `pre-push` hooks.
 Switching later is a one-line edit to `.agents/kit/config.json`.
 
+## What it installs, and how to remove it
+
+The installer writes these into your repo, and you commit them:
+
+| Path | What it is |
+| --- | --- |
+| `.agents/kit/` | the kit: 28 files, about 170 KB, no dependencies beyond Node |
+| `.agents/kit/config.json` | your settings: profile, budgets, tools, reference check |
+| `.claude/settings.json` | a `PreToolUse` guard on Write, Edit and shell calls, a `SessionStart` version notice, and `claudeMdExcludes` for vendored directories |
+| `.agents/hooks.json` | the same guard for agy, plus directory-rule delivery (only with `--tools agy`) |
+| your git hooks | one line ending in `# agent-docs` in husky's hooks, or in `.githooks/` when the repo has no husky |
+| `AGENTS.md` | a short block between `<!-- agent-docs:begin -->` and `<!-- agent-docs:end -->` |
+| `docs/agents/maintaining-agent-docs.md` | how to maintain the docs, for humans and agents |
+| `.gitattributes` | LF line endings for the hook files |
+
+Cost: the guard starts one Node process per Write, Edit or shell call. On a Windows laptop that took
+150 to 200 ms per call, about 80 ms of it Node's own startup. Read calls run nothing.
+
+To remove the kit, do it yourself rather than through an agent, because the guard blocks agents from
+editing kit-owned files. In one commit, delete `.agents/kit/`, the lines ending in `# agent-docs` in
+your git hooks, the kit's entries in `.claude/settings.json` and `.agents/hooks.json`, the
+`agent-docs` block in `AGENTS.md` and the `# agent-docs` section of `.gitattributes`. The hook line has
+to go in the same commit as the kit: while HEAD still has the kit, the hook refuses a commit that lacks
+it. Your hub and spokes are plain Markdown and stay.
+
 ## How it was tested
 
-- Five eval scenarios, three runs each, all passing: splitting a 400-line README, documenting a repo
-  from nothing, leaving a well-documented repo alone, a 27 KB multi-tool upgrade with a `CLAUDE.md` to
-  retire, and a small Claude-only repo.
+- Five eval scenarios, three runs each, all passing on kit 2.0.0 with Claude Code: splitting a 400-line
+  README, documenting a repo from nothing, leaving a well-documented repo alone, a 27 KB multi-tool
+  upgrade with a `CLAUDE.md` to retire, and a small Claude-only repo. The scenarios and assertions are
+  in [`evals.json`](skills/agent-docs/evals/evals.json); the grading harness is not in this repo yet.
 - 357 kit tests, run in CI on Ubuntu and Windows.
 - One production rollout so far, shown in [Before and after](#before-and-after).
 
@@ -143,7 +177,8 @@ separately. Each kit upgrade ships a `MIGRATIONS.md` entry, and a session-start 
 
 ## Contributing
 
-Setup, the test gate and commit rules are in [CONTRIBUTING.md](CONTRIBUTING.md).
+Contributors and AI agents: read [AGENTS.md](AGENTS.md) first. Setup, the test gate and commit rules are
+in [CONTRIBUTING.md](CONTRIBUTING.md). To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ## License
 

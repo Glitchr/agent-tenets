@@ -1,12 +1,113 @@
 # Contributing
 
+Agents and humans: the rules are in [AGENTS.md](AGENTS.md). This file explains them and covers setup.
+
+## Setup
+
 ```bash
-npm install
+npm ci
 npm test
 ```
 
-Node 22 or newer. Husky runs `npm test` on commit and commitlint on the message.
+Node 22 or newer; CI runs 22 and 24 on Ubuntu and Windows. Husky runs `npm test` and the kit's docs
+check on commit, and commitlint on the message. A full run takes about 100 seconds on Windows.
 
-Commit messages follow Conventional Commits, in English: `feat(scope): ...`, `fix(scope): ...`. Allowed types are listed in `commitlint.config.mjs`; `.releaserc.json` keys release rules off the same list, so a type outside it cuts no release. Mark a breaking change with `!` or a `BREAKING CHANGE:` footer. While the repo is on 0.x, a breaking change cuts a minor (0.1.0 to 0.2.0), not 1.0.0; leaving 0.x means changing the first rule in `.releaserc.json` to `"major"`. The `v0.0.0` tag on the first commit is what makes semantic-release count from 0.x, so it must stay on the remote.
+Tests run with the Node test runner. Use quoted globs (`node --test "skills/**/*.test.mjs"`), never a
+bare directory. One file: `node --test skills/agent-docs/kit/lib/bypass.test.mjs`.
 
-Tests run with the Node test runner. Use quoted globs (`node --test "skills/**/*.test.mjs"`), never a bare directory.
+## Commits
+
+Commit messages follow Conventional Commits, in English: `feat(scope): ...`, `fix(scope): ...`.
+Allowed types are listed in `commitlint.config.mjs`; `.releaserc.json` keys release rules off the same
+list, so a type outside it cuts no release. Only `feat`, `fix`, `perf`, `revert` and breaking changes
+cut a release. Mark a breaking change with `!` or a `BREAKING CHANGE:` footer. commitlint also enforces
+header and body line length; a rejected commit is not created.
+
+Agents commit or push only when the owner asks, because a push to `main` cuts a release and reaches
+plugin users. They confirm before anything destructive: force-push, `reset --hard`, deleting branches or
+files.
+
+## Writing tests
+
+**Git hook environment.** The pre-commit hook runs `npm test` with `GIT_DIR` and `GIT_INDEX_FILE` set
+for this repo. In a linked worktree, `GIT_DIR` points at `.git/worktrees/<name>` and shares the main
+config, so a test that runs `git init` under it once flipped the real repo to `core.bare=true`. Every
+test file that touches git imports `kit/testkit.mjs` first (it deletes the git environment), and every
+script that creates repos (`canary-lab.sh`, `kit-lab.sh`) unsets it itself. If `core.bare` ever reads
+`true` here, that is the symptom: `git config core.bare false`.
+
+**Paths.** GitHub's Windows runner keeps temp under `C:\Users\RUNNER~1` while git reports
+`runneradmin`. Compare paths with `realpathSync.native`, never as strings. Windows machines that
+generate 8.3 names reproduce this locally; `git.test.mjs` has a short-path test.
+
+**Argument length.** Windows caps a command line at 32K characters. Never pass a repo-wide path list to
+git; list once and filter in memory, or use `--stdin`. `git.test.mjs` pins this with 100,000 names
+(kit 2.0.1 fixed an ENAMETOOLONG that hit a real repo).
+
+**Platforms.** Test repos pin `core.filemode=false`. Symlink tests skip on Windows. To check Linux
+before pushing, run the suite in Docker on a clean copy:
+
+```bash
+git archive HEAD | docker run -i --rm -u node -w /home/node node:24 \
+  sh -c 'mkdir r && tar -x -C r && cd r && npm ci && npm test'
+```
+
+**Speed.** `check --staged` reads every tracked file in one batched `git ls-files -s` plus
+`cat-file --batch`; one `git show` per file took 92 s on a large repo. Keep it batched.
+
+## Changing the kit
+
+The kit under `skills/agent-docs/kit/` ships to every repo that installs it, and each release tag pins
+its file hashes in `kit/manifests/<version>`. After changing any shipped kit file:
+
+1. Bump `skills/agent-docs/kit/VERSION` (patch for fixes, minor for new checks).
+2. Add a `## <version>` section to `kit/MIGRATIONS.md`: numbered manual steps, or `none`.
+3. Run `node skills/agent-docs/scripts/release-kit.mjs --root skills/agent-docs` to write the manifest.
+   It refuses to change a manifest that a tag already holds.
+4. Reinstall the kit into this repo so the dogfood copy matches:
+   `node skills/agent-docs/scripts/install-kit.mjs . --profile lite --tools claude-code,agy`.
+
+Tests and `testkit.mjs` / `testfault.mjs` never ship (`kit/lib/manifest.mjs` excludes them). Fault
+injection is a test-only `--import` preload; never add an environment switch that changes kit
+behavior, since an agent can set one.
+
+## Testing the guard
+
+Never test the guard with a real damaging command. Pipe a synthetic hook payload into it instead:
+
+```bash
+echo '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git commit --no-verify -m x"},"cwd":"."}' \
+  | node .agents/kit/guard.mjs
+```
+
+The guard is best-effort against an agent working around it; the git hooks and CI are the backstop.
+`bypass.test.mjs` holds the deny and allow cases. Add both when you change the tokenizer: every new
+deny rule has an allow case that keeps a common command working.
+
+## Evals
+
+`skills/agent-docs/evals/evals.json` holds five scenarios with their assertions. The harness that runs
+them headlessly and grades the output is not in this repo yet. Known grading traps: score rule IDs as
+bare IDs with word boundaries, and sanitize lab output names (NTFS rejects `:`).
+
+## Releases
+
+semantic-release cuts `vX.Y.Z` tags and GitHub releases from `main`. The repo stays on 0.x until the
+kit has run cleanly on more repos:
+
+- `.releaserc.json` maps breaking changes to minor. That rule has to come first, because a custom rule
+  that matches replaces the analyzer's breaking-to-major fallback. `releaserc.test.mjs` pins it.
+  Leaving 0.x means changing that rule to `"major"`.
+- The annotated `v0.0.0` tag on the first commit keeps semantic-release on 0.x (with no tag it starts at
+  1.0.0). It must stay on the remote.
+- Keep `conventional-changelog-conventionalcommits` on ^9: v10 needs `conventional-changelog-writer` 9,
+  and `@semantic-release/release-notes-generator` 14.1.1 ships writer 8, which failed a release with
+  "Missing helper". `releaserc.test.mjs` renders notes with the real config to catch it.
+
+The tag versions the skill collection; `kit/VERSION` versions the kit, separately. The Claude Code
+plugin entry in `.claude-plugin/` carries no `version`, so plugin users get every commit on `main`.
+
+## Pushing
+
+The remote is SSH. gh's token lacks the `workflow` scope, so an HTTPS push that touches
+`.github/workflows/` is refused.

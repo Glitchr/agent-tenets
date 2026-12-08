@@ -1,1 +1,2 @@
 npm test
+if [ -f .agents/kit/agent-docs.mjs ]; then node .agents/kit/agent-docs.mjs check --staged --fix --hook || exit $?; elif git cat-file -e HEAD:.agents/kit/agent-docs.mjs 2>/dev/null; then echo "agent-docs: .agents/kit is missing; restore it or ask the owner" >&2; exit 1; fi # agent-docs

@@ -1,0 +1,33 @@
+{
+  "claudeMdExcludes": [
+    "**/node_modules/**",
+    "**/vendor/**",
+    "**/dist/**",
+    "**/.venv/**"
+  ],
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Write|Edit|Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.agents/kit/guard.mjs\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.agents/kit/agent-docs.mjs\" version-notice",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

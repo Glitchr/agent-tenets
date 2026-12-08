@@ -1,0 +1,183 @@
+#!/usr/bin/env node
+// PreToolUse guard for Claude Code and Antigravity (agy). Installed at <repo>/.agents/kit/guard.mjs, so
+// the repo root is two levels above this file (agy runs hooks with cwd `.agents/` and reports the launch
+// subdirectory as its workspace; neither is the root).
+//   G1 no CLAUDE.md / CLAUDE.local.md      G2 no growing AGENTS.md past its budget
+//   G3 no edits to kit-owned parts         G4 no git-hook bypass from a shell call (D9)
+// Fails open on every error: Claude gets empty output, agy {"decision":"allow"}. Always exits 0.
+import { readFileSync } from 'node:fs';
+import { resolve, relative, dirname, isAbsolute, sep, posix } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { runEntry } from './lib/entry.mjs';
+import { parseCall, formatDecision } from './lib/calls.mjs';
+import { bypassReason } from './lib/bypass.mjs';
+import { budgetFindings } from './lib/budget.mjs';
+import { parseConfig, DEFAULT_CONFIG } from './lib/config.mjs';
+import { isVendored } from './lib/discover.mjs';
+import { readText } from './lib/fsio.mjs';
+import { ownedView, detectHusky } from './lib/ownership.mjs';
+import { bytes } from './lib/text.mjs';
+
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const CONFIG = '.agents/kit/config.json';
+const CLAUDE_FILE = /^claude(\.local)?\.md$/i;
+
+const CLAUDE_FIX = 'Put Claude-only notes in `.claude/rules/claude.md`; repo rules go in `AGENTS.md`.';
+const LOCAL_FIX = 'A contributor who wants a CLAUDE.local.md sets Claude\'s "Project instructions" to `claude-md-and-agents-md` and creates it themselves.';
+
+const FOLD_CASE = process.platform === 'win32' || process.platform === 'darwin';
+const KIT_PATHS = ['AGENTS.md', '.agents/hooks.json', '.claude/settings.json', '.gitattributes'];
+
+/**
+ * The repo-relative path with every kit-known path in its canonical case. On a case-insensitive
+ * filesystem `agents.md` and `.Claude/Settings.json` name the kit's files, so G2/G3 and the owned-file
+ * test must match them; this is the one place that folds case.
+ */
+export function canonRel(path, fold = FOLD_CASE) {
+  if (!fold) return path;
+  // NTFS writes `AGENTS.md.`, `AGENTS.md ` and `AGENTS.md::$DATA` to AGENTS.md
+  const rel = path.split('/').map((seg) => {
+    const clean = seg.replace(/:.*$/, '').replace(/[. ]+$/, '');
+    return clean === '' ? seg : clean;
+  }).join('/');
+  const lower = rel.toLowerCase();
+  const known = KIT_PATHS.find((p) => p.toLowerCase() === lower);
+  if (known) return known;
+  const hook = /^\.(husky|githooks)\/([^/]+)$/i.exec(rel);
+  if (hook) return `.${hook[1].toLowerCase()}/${hook[2]}`;
+  if (/(^|\/)agents\.md$/i.test(rel)) return rel.replace(/[^/]+$/, 'AGENTS.md');
+  return rel;
+}
+
+/** Repo-relative '/' path of the call's target, or null when it is outside the repo or has none. */
+function targetRel(root, call, cwd) {
+  if (!call.path) return null;
+  const abs = resolve(typeof cwd === 'string' && cwd !== '' ? cwd : process.cwd(), call.path);
+  const rel = relative(root, abs);
+  if (rel === '' || rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) return null;
+  return canonRel(rel.split(sep).join('/'));
+}
+
+// A malformed config.json keeps G1, G3 and G4 running on DEFAULT_CONFIG (2.0.3: an agent that breaks the
+// config must not switch ownership off); only G2, which reads the repo's budgets, is skipped.
+function loadConfig(root) {
+  try { return { config: parseConfig(readText(root, CONFIG)), ok: true }; } catch { return { config: DEFAULT_CONFIG, ok: false }; }
+}
+
+const sameRel = (a, b) => (FOLD_CASE ? a.toLowerCase() === b.toLowerCase() : a === b);
+
+/** Deny text for a write under `.agents/kit/` other than config.json: the installer and `sync` own that code. */
+function kitCode(rel) {
+  const lower = FOLD_CASE ? rel.toLowerCase() : rel;
+  if (lower.startsWith('.husky/_/')) {
+    return `Blocked: \`${rel}\` is husky's generated runtime; every git hook runs through it. \`npx husky\` regenerates it.`;
+  }
+  if (!lower.startsWith('.agents/kit/') || sameRel(rel, CONFIG)) return null;
+  return `Blocked: \`${rel}\` is kit code, written only by the installer and \`sync\`. To change the kit, change the agent-docs skill and run \`node <skill>/scripts/install-kit.mjs\`; settings go in \`${CONFIG}\`.`;
+}
+
+function g1(rel, config) {
+  const name = posix.basename(rel);
+  if (!CLAUDE_FILE.test(name) || rel.toLowerCase().startsWith('.claude/rules/') || isVendored(rel, config)) return null;
+  const local = /local/i.test(name);
+  return `Blocked: \`${rel}\` stops Claude loading \`AGENTS.md\`, so the repo's rules would not reach every agent. ${CLAUDE_FIX}${local ? ` ${LOCAL_FIX}` : ''}`;
+}
+
+/** The file after the call, or null when it can't be computed (the tool then fails on its own). */
+function resultOf(call, before) {
+  return call.apply(before ?? '');
+}
+
+function g3(root, call, rel, config, before, after) {
+  const needsHusky = rel.startsWith('.githooks/') || rel === '.gitattributes';
+  const ctx = { husky: needsHusky ? detectHusky(root) : false };
+  let was;
+  try { was = ownedView(rel, before, config, ctx) ?? ''; } catch { return null; } // already broken: editable
+  let now;
+  try { now = ownedView(rel, after, config, ctx) ?? ''; } catch {
+    return posix.basename(rel) === 'AGENTS.md'
+      ? `Blocked: the agent-docs markers would become unbalanced; edit outside the managed block of \`${rel}\`.`
+      : `Blocked: \`${rel}\` would no longer parse, so its kit-owned parts could not be kept; keep it valid.`;
+  }
+  if (was !== '' && call.ambiguous?.(before ?? '')) {
+    return `Blocked: ambiguous edit to a kit-owned file; make the target unique or edit outside the managed block of \`${rel}\`.`;
+  }
+  if (was === now) return null;
+  const source = rel === 'AGENTS.md' ? 'the "Docs rules" block is generated by `sync`; change the kit config or the skill instead'
+    : 'this part is generated by `sync`; change `.agents/kit/config.json` instead';
+  return `Blocked: ${source}. Edit the rest of \`${rel}\` freely, then run \`node .agents/kit/agent-docs.mjs sync\` if the generated part needs to change.`;
+}
+
+function g2(root, rel, config, before, after) {
+  if (posix.basename(rel) !== 'AGENTS.md' || isVendored(rel, config)) return null;
+  if (bytes(after) <= bytes(before ?? '')) return null; // shrinking is always allowed
+  const readRel = (p) => readText(root, p);
+  let findings;
+  if (rel === 'AGENTS.md') {
+    findings = budgetFindings({ hubText: after, readRel, dirChains: [], config });
+  } else {
+    const dirs = posix.dirname(rel).split('/');
+    const texts = dirs.map((_, i) => {
+      const p = `${dirs.slice(0, i + 1).join('/')}/AGENTS.md`;
+      return p === rel ? after : readRel(p);
+    }).filter((t) => t !== null);
+    const codexOnly = { ...config, tools: config.tools.filter((t) => t === 'codex'), budget: { ...config.budget, maxLines: Infinity } };
+    findings = budgetFindings({ hubText: readRel('AGENTS.md') ?? '', readRel, dirChains: [{ dir: posix.dirname(rel), texts }], config: codexOnly });
+  }
+  const errors = findings.filter((f) => f.level === 'error');
+  if (errors.length === 0) return null;
+  return `Blocked: this change makes \`${rel}\` too big. ${errors[0].message} Fix: ${errors[0].fix}.`;
+}
+
+/** The deny reason for `call`, or null to allow. */
+export function decide(call, root, cwd) {
+  const { config, ok } = loadConfig(root);
+  if (call.kind === 'shell') {
+    if (!call.command) return null;
+    const lower = call.command.toLowerCase();
+    const hooksPath = lower.includes('hookspath') ? (detectHusky(root) ? '.husky/_' : '.githooks') : '.githooks';
+    return bypassReason(call.command, { hooksPath });
+  }
+  if (call.kind !== 'write' && call.kind !== 'edit') return null;
+  const rel = targetRel(root, call, cwd);
+  if (rel === null) return null;
+  const denied = g1(rel, config);
+  if (denied) return denied;
+  const kitFile = kitCode(rel);
+  if (kitFile) return kitFile;
+  const before = readText(root, rel);
+  const after = resultOf(call, before);
+  if (after === null) return null;
+  if (sameRel(rel, CONFIG)) {
+    try { parseConfig(after); } catch {
+      return `Blocked: \`${CONFIG}\` would no longer parse, and the kit would fall back to its defaults; keep it valid JSON.`;
+    }
+    return null;
+  }
+  return g3(root, call, rel, config, before, after) ?? (ok ? g2(root, rel, config, before, after) : null);
+}
+
+/** The caller of a raw payload, for the fail-open answer; unknown callers get agy's form (Claude ignores it, F35). */
+function callerOf(raw) {
+  try { return parseCall(JSON.parse(raw))?.caller ?? 'agy'; } catch { return 'agy'; }
+}
+
+/** The stdout for a raw stdin payload. Throws on an internal error; `fallback` is the fail-open answer. */
+export function guard(raw, root = REPO_ROOT) {
+  const input = JSON.parse(raw);
+  const call = parseCall(input);
+  if (!call) return formatDecision('agy', null);
+  return formatDecision(call.caller, decide(call, root, input.cwd));
+}
+
+export const fallback = (raw) => formatDecision(callerOf(raw), null);
+
+function main() {
+  let raw = '';
+  try { raw = readFileSync(0, 'utf8'); } catch { /* no stdin: allow */ }
+  runEntry('guard', () => { process.stdout.write(guard(raw)); }, {
+    mode: 'guard', version: 'unknown', fallback: () => { process.stdout.write(fallback(raw)); },
+  });
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) main();
