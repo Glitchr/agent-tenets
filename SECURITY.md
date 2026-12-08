@@ -28,8 +28,11 @@ The guard is a seatbelt for well-meaning agents, not a sandbox. It stops common 
 `CLAUDE.md`, growing `AGENTS.md` past its budget, editing kit-owned files, and skipping the git hooks.
 It reads `--no-verify`, `HUSKY=0`, `core.hooksPath`, substitutions, `eval` and `NODE_OPTIONS` preloads in
 shell calls, and it denies writes to the git dir and to Claude settings that would set `disableAllHooks`
-or `env` that turns the hooks off (`HUSKY=0`, `GIT_CONFIG_*`, a `NODE_OPTIONS` preload). An agent that
-is determined to get around it can, for example by writing a script file and running it. The local git
+or `env` that turns the hooks off (`HUSKY=0`, `GIT_CONFIG_*`, a `NODE_OPTIONS` preload). Its file rules
+cover Write and Edit calls only: a file that a shell command writes (a redirect, `sed -i`, `cp`) is not
+checked, and neither is a shell variable such as `PATH` or `GIT_EXEC_PATH` that changes which programs
+the hooks run. An agent that is determined to get around it can, for example by writing a script file
+and running it. The local git
 hooks run on the same machine as the agent, so CI is the real backstop: run
 `node .agents/kit/agent-docs.mjs check` there, and review changes to `.agents/` and `.claude/` as code.
 
