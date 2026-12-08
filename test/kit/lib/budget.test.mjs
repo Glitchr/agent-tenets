@@ -50,6 +50,16 @@ test('lines: 200 is an error, 199 is not', () => {
   assert.deepEqual(run(l(199), ['claude-code']), []);
 });
 
+test('lines: the 200-line cap applies only with claude-code in tools', () => {
+  const hub = 'a\n'.repeat(200);
+  for (const tools of [['agy'], ['codex'], []]) assert.deepEqual(run(hub, tools), [], tools.join(','));
+  for (const tools of [['claude-code'], ['codex', 'claude-code']]) {
+    const f = run(hub, tools);
+    assert.equal(f.length, 1, tools.join(','));
+    assert.match(f[0].message, /200 lines/);
+  }
+});
+
 test('include expansion counts toward the agy budget', () => {
   const hub = 'a'.repeat(20000 - 18) + '\n@[x](docs/big.md)\n';
   const read = (rel) => (rel === 'docs/big.md' ? 'b'.repeat(4000) : null);

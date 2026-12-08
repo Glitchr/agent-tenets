@@ -1,4 +1,4 @@
-// K1: hub and directory-chain budgets (lines, agy bytes after includes, codex chain bytes).
+// K1: hub and directory-chain budgets (lines with claude-code, agy bytes after includes, codex chain bytes).
 import { bytes, lines } from './text.mjs';
 
 const INCLUDE = /@\[([^\]]*)\]\(([^)\s]+)\)/g;
@@ -18,7 +18,8 @@ export function budgetFindings({ hubText, readRel, dirChains, config }) {
   const { maxLines, maxBytes, warnBytes, codexChainBytes } = config.budget;
   const out = [];
   const n = lines(hubText);
-  if (n >= maxLines) {
+  // The line cap is Claude Code's own size guidance, so it applies only when Claude Code is in tools.
+  if (config.tools.includes('claude-code') && n >= maxLines) {
     out.push(k1('error', `AGENTS.md has ${n} lines; the limit is under ${maxLines}.`,
       'move explanations to a spoke doc and keep one law line per rule in AGENTS.md'));
   }

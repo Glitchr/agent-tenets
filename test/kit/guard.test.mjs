@@ -127,6 +127,17 @@ for (const shape of Object.keys(SHAPES)) {
   });
 }
 
+test('G2: crossing 200 lines is denied with claude-code in tools and allowed without it', () => {
+  const hub = 'MARK\n' + 'l\n'.repeat(198);
+  const claude = makeRepo({ 'AGENTS.md': hub, '.agents/kit/config.json': '{"tools": ["claude-code"]}' }, { kit: true });
+  const agy = makeRepo({ 'AGENTS.md': hub, '.agents/kit/config.json': '{"tools": ["agy"]}' }, { kit: true });
+  for (const shape of ['claude', 'agy']) {
+    const S = SHAPES[shape];
+    assert.match(verdict(shape, run(claude, S.edit(claude, 'AGENTS.md', 'MARK', 'MARK\nl\nl'))) ?? '', /lines/);
+    assert.equal(verdict(shape, run(agy, S.edit(agy, 'AGENTS.md', 'MARK', 'MARK\nl\nl'))), null);
+  }
+});
+
 test('garbage stdin allows in the agy form', () => {
   const root = makeRepo({ 'AGENTS.md': 'hub\n' }, { kit: true });
   assert.equal(run(root, 'not json').trim(), '{"decision":"allow"}');
