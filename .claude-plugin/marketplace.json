@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
+  "name": "agent-tenets",
+  "description": "Agent skills for coding agents: agent-docs keeps a repo's AGENTS.md and subsystem docs accurate, with a kit of checks, git hooks and agent guards.",
+  "owner": {
+    "name": "Glitchr",
+    "url": "https://github.com/Glitchr"
+  },
+  "plugins": [
+    {
+      "name": "agent-tenets",
+      "source": "./",
+      "description": "agent-docs: turns a repo's docs into a short AGENTS.md hub plus docs written from the code, and installs checks, git hooks and agent guards that keep them current.",
+      "homepage": "https://github.com/Glitchr/agent-tenets",
+      "license": "MIT",
+      "keywords": ["agents-md", "documentation", "claude-code", "context-engineering", "git-hooks"]
+    }
+  ]
+}
