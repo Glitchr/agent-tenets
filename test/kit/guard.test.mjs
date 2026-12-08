@@ -13,6 +13,7 @@ after(cleanup);
 const BEGIN = '<!-- agent-docs:begin -->';
 const END = '<!-- agent-docs:end -->';
 const MARKED = '# agent-docs';
+const C = '.agents/kit/config.json';
 
 /** Run the installed guard against a payload; returns raw stdout. */
 function run(root, stdin) {
@@ -341,6 +342,63 @@ test('an agent cannot turn ci off; turning it on, or edits that keep it on, are 
     assert.match(verdict(shape, run(root, S.write(root, '.agents/kit/config.json', '{"ci": "gitlab"}'))) ?? '', /no longer parse/);
     assert.equal(verdict(shape, run(root, S.edit(root, '.agents/kit/config.json', '"lite"', '"full"'))), null);
     assert.equal(verdict(shape, run(off, S.edit(off, '.agents/kit/config.json', '"none"', '"github"'))), null);
+  }
+});
+
+test('an agent cannot switch profile from full to lite; lite to full and unrelated edits are allowed', () => {
+  const full = makeRepo({ 'AGENTS.md': 'hub\n', [C]: '{\n  "profile": "full"\n}\n' }, { kit: true });
+  const absent = makeRepo({ 'AGENTS.md': 'hub\n', [C]: '{\n  "staleness": "warn"\n}\n' }, { kit: true });
+  const none = makeRepo({ 'AGENTS.md': 'hub\n' }, { kit: true });
+  const lite = makeRepo({ 'AGENTS.md': 'hub\n', [C]: '{\n  "profile": "lite",\n  "staleness": "warn"\n}\n' }, { kit: true });
+  const broken = makeRepo({ 'AGENTS.md': 'hub\n', [C]: '{ nope' }, { kit: true });
+  for (const shape of ['claude', 'agy']) {
+    const S = SHAPES[shape];
+    const deny = (root, p) => assert.match(verdict(shape, run(root, p)) ?? '', /`profile` from `full` to `lite`/);
+    const allow = (root, p) => assert.equal(verdict(shape, run(root, p)), null);
+    deny(full, S.edit(full, C, '"full"', '"lite"'));
+    deny(full, S.write(full, C, '{"profile": "lite"}'));
+    deny(absent, S.edit(absent, C, '"staleness": "warn"', '"profile": "lite"'));
+    deny(none, S.write(none, C, '{"profile": "lite"}'));
+    allow(lite, S.edit(lite, C, '"lite"', '"full"'));
+    allow(lite, S.edit(lite, C, '"warn"', '"strict"'));
+    allow(broken, S.write(broken, C, '{"profile": "lite"}'));
+  }
+  if (process.platform === 'win32') {
+    assert.match(verdict('claude', run(full, SHAPES.claude.edit(full, '.agents/kit/CONFIG.json', '"full"', '"lite"'))) ?? '', /`profile`/);
+  }
+});
+
+test('an agent cannot turn rulesChangedTrailer off; turning it on and unrelated edits are allowed', () => {
+  const req = makeRepo({ 'AGENTS.md': 'hub\n', [C]: '{\n  "rulesChangedTrailer": "required"\n}\n' }, { kit: true });
+  const absent = makeRepo({ 'AGENTS.md': 'hub\n', [C]: '{\n  "staleness": "warn"\n}\n' }, { kit: true });
+  const none = makeRepo({ 'AGENTS.md': 'hub\n' }, { kit: true });
+  const off = makeRepo({ 'AGENTS.md': 'hub\n', [C]: '{\n  "rulesChangedTrailer": "off",\n  "staleness": "warn"\n}\n' }, { kit: true });
+  const broken = makeRepo({ 'AGENTS.md': 'hub\n', [C]: '{ nope' }, { kit: true });
+  for (const shape of ['claude', 'agy']) {
+    const S = SHAPES[shape];
+    const deny = (root, p) => assert.match(verdict(shape, run(root, p)) ?? '', /`rulesChangedTrailer` off/);
+    const allow = (root, p) => assert.equal(verdict(shape, run(root, p)), null);
+    deny(req, S.edit(req, C, '"required"', '"off"'));
+    deny(absent, S.edit(absent, C, '"staleness": "warn"', '"rulesChangedTrailer": "off"'));
+    deny(req, S.write(req, C, '{"rulesChangedTrailer": "off"}'));
+    deny(none, S.write(none, C, '{"rulesChangedTrailer": "off"}'));
+    allow(off, S.edit(off, C, '"off"', '"required"'));
+    allow(off, S.write(off, C, '{"staleness": "warn"}'));
+    allow(off, S.edit(off, C, '"warn"', '"strict"'));
+    allow(broken, S.write(broken, C, '{"rulesChangedTrailer": "off"}'));
+  }
+});
+
+test('config rules report in order ci, profile, trailer', () => {
+  const both = makeRepo({ 'AGENTS.md': 'hub\n', [C]: '{"ci": "github", "profile": "full"}' }, { kit: true });
+  const two = makeRepo({ 'AGENTS.md': 'hub\n', [C]: '{"profile": "full", "rulesChangedTrailer": "required"}' }, { kit: true });
+  for (const shape of ['claude', 'agy']) {
+    const S = SHAPES[shape];
+    // Passes before the change too: it pins that ci stays first.
+    assert.match(verdict(shape, run(both, S.write(both, C, '{"ci": "none", "profile": "lite"}'))) ?? '', /`ci`/);
+    const r = verdict(shape, run(two, S.write(two, C, '{"profile": "lite", "rulesChangedTrailer": "off"}'))) ?? '';
+    assert.match(r, /`profile` from `full` to `lite`/);
+    assert.doesNotMatch(r, /`rulesChangedTrailer`/);
   }
 });
 
