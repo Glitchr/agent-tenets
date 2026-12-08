@@ -63,7 +63,7 @@ test('generated files: whole text when marked, null when hand-written', () => {
 
 test('git hooks: every command line above the first marked line is owned (fail closed)', () => {
   const t = ['#!/bin/sh', '# lint first', '', 'npx lint-staged', 'foo # agent-docs', 'bar', ''].join('\n');
-  assert.equal(ownedView('.husky/pre-commit', t, cfg, ctx), ['above: npx lint-staged', 'foo # agent-docs'].join('\n'));
+  assert.equal(ownedView('.husky/pre-commit', t, cfg, ctx), ['shebang: #!/bin/sh', 'above: npx lint-staged', 'foo # agent-docs'].join('\n'));
 });
 
 test('git hooks: a line that can end the hook before the marked line is owned too', () => {
@@ -73,14 +73,16 @@ test('git hooks: a line that can end the hook before the marked line is owned to
     const t = plain.replace('npm test', `npm test\n${stop}`);
     assert.notEqual(ownedView('.husky/pre-commit', t, cfg, ctx), ownedView('.husky/pre-commit', plain, cfg, ctx), stop);
   }
-  const both = ['above: npm test', 'foo # agent-docs'].join(String.fromCharCode(10));
+  const both = ['shebang: #!/bin/sh', 'above: npm test', 'foo # agent-docs'].join(String.fromCharCode(10));
   assert.equal(ownedView('.husky/pre-commit', `${plain}exit 0${String.fromCharCode(10)}`, cfg, ctx), both, 'after the marked line');
-  assert.equal(ownedView('.husky/pre-commit', plain.replace('npm test', '# exit early? no'), cfg, ctx), 'foo # agent-docs');
+  assert.equal(ownedView('.husky/pre-commit', plain.replace('npm test', '# exit early? no'), cfg, ctx), ['shebang: #!/bin/sh', 'foo # agent-docs'].join(String.fromCharCode(10)));
+  assert.notEqual(ownedView('.husky/pre-commit', plain.replace('#!/bin/sh', '#!/bin/true'), cfg, ctx),
+    ownedView('.husky/pre-commit', plain, cfg, ctx), 'the shebang picks the interpreter');
 });
 
 test('git hooks: marked lines and the commands above them; husky empties .githooks and .gitattributes', () => {
   const t = '#!/bin/sh\nnpm test\nfoo # agent-docs\nbar\n';
-  const owned = ['above: npm test', 'foo # agent-docs'].join(String.fromCharCode(10));
+  const owned = ['shebang: #!/bin/sh', 'above: npm test', 'foo # agent-docs'].join(String.fromCharCode(10));
   assert.equal(ownedView('.husky/pre-push', t, cfg, ctx), owned);
   assert.equal(ownedView('.githooks/pre-commit', t, cfg, ctx), owned);
   assert.equal(ownedView('.githooks/pre-commit', t, cfg, { husky: true }), '');

@@ -190,7 +190,7 @@ function leadingAssignments(tokens) {
 // Builtins that keep an assignment for later commands in the same shell.
 const PERSIST = new Set(['export', 'set', 'setx', 'declare', 'typeset', 'readonly', 'local', 'set-item', 'si', 'new-item', 'set-content', 'set-variable']);
 const LOADER = /(^|\s)(--import|--require|-r|--loader|--experimental-loader)(=|\s|$)/;
-const nodeOptionsLoads = (name, value) => /^NODE_OPTIONS$/i.test(name) && LOADER.test(value);
+export const nodeOptionsLoads = (name, value) => /^NODE_OPTIONS$/i.test(name) && LOADER.test(value);
 const NODE_OPTIONS_WHY = 'NODE_OPTIONS with --import, --require or --loader runs code inside the git hooks, which can skip them.';
 
 const envReason = (name, value) => {

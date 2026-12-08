@@ -3,6 +3,8 @@ import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { makeRepo, cleanup } from './testkit.mjs';
 
 after(cleanup);
@@ -215,7 +217,7 @@ test('disableAllHooks is owned in settings.json and denied in settings.local.jso
   const root = makeRepo({ 'AGENTS.md': 'hub\n', '.claude/settings.json': settings }, { kit: true });
   for (const shape of ['claude', 'agy']) {
     const S = SHAPES[shape];
-    assert.match(verdict(shape, run(root, S.edit(root, '.claude/settings.json', '"model": "x"', '"model": "x", "disableAllHooks": true'))) ?? '', /sync/);
+    assert.match(verdict(shape, run(root, S.edit(root, '.claude/settings.json', '"model": "x"', '"model": "x", "disableAllHooks": true'))) ?? '', /disableAllHooks/);
     assert.match(verdict(shape, run(root, S.write(root, '.claude/settings.local.json', '{"disableAllHooks": true}'))) ?? '', /disableAllHooks/);
     assert.equal(verdict(shape, run(root, S.write(root, '.claude/settings.local.json', '{"permissions": {}}'))), null);
   }
@@ -248,4 +250,43 @@ test('a Windows 8.3 short path to the repo is the repo', { skip: process.platfor
   const short = r.stdout.trim();
   if (!short || short.toLowerCase() === root.toLowerCase()) { t.skip('no 8.3 names on this volume'); return; }
   assert.match(verdict('claude', run(root, SHAPES.claude.write(short, 'CLAUDE.md', 'x'))) ?? '', /CLAUDE\.md/);
+});
+
+test('a git dir outside the repo (worktree or --separate-git-dir) is not agent-writable', () => {
+  const root = makeRepo({ 'AGENTS.md': 'hub\n' }, { kit: true });
+  const sep = mkdtempSync(join(tmpdir(), 'agent-docs-gitdir-'));
+  after(() => rmSync(sep, { recursive: true, force: true }));
+  const moved = join(sep, 'repo.git');
+  const r = spawnSync('git', ['init', '-q', `--separate-git-dir=${moved}`], { cwd: root, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  for (const shape of ['claude', 'agy']) {
+    const S = SHAPES[shape];
+    const write = (abs) => { const c = S.write(root, 'x', '[core]\n'); if (c.tool_input) c.tool_input.file_path = abs; else c.toolCall.args.Path = abs; return c; };
+    assert.match(verdict(shape, run(root, write(join(moved, 'config')))) ?? '', /git's own state/);
+    assert.match(verdict(shape, run(root, write(join(moved, 'hooks', 'pre-commit')))) ?? '', /git's own state/);
+    assert.equal(verdict(shape, run(root, write(join(sep, 'notes.txt')))), null);
+  }
+});
+
+test('settings that switch hooks off or preload code into them are denied, user-level ones included', () => {
+  const root = makeRepo({ 'AGENTS.md': 'hub\n', '.claude/settings.json': '{}\n' }, { kit: true });
+  const home = mkdtempSync(join(tmpdir(), 'agent-docs-home-'));
+  after(() => rmSync(home, { recursive: true, force: true }));
+  const runHome = (stdin) => {
+    const r = spawnSync(process.execPath, [join(root, '.agents', 'kit', 'guard.mjs')], {
+      input: JSON.stringify(stdin), encoding: 'utf8', cwd: join(root, '.agents'),
+      env: { ...process.env, HOME: home, USERPROFILE: home, AGENT_DOCS_HOME: join(home, 'elsewhere') },
+    });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout;
+  };
+  const W = (abs, content) => ({ hook_event_name: 'PreToolUse', cwd: root, tool_name: 'Write', tool_input: { file_path: abs, content } });
+  const user = join(home, '.claude', 'settings.json');
+  assert.match(verdict('claude', runHome(W(user, '{"disableAllHooks": true}'))) ?? '', /disableAllHooks/);
+  assert.match(verdict('claude', runHome(W(user, '{"env": {"NODE_OPTIONS": "--import ./x.mjs"}}'))) ?? '', /NODE_OPTIONS/);
+  assert.equal(verdict('claude', runHome(W(user, '{"model": "x"}'))), null);
+  assert.equal(verdict('claude', runHome(W(user, '{"env": {"NODE_OPTIONS": "--max-old-space-size=4096"}}'))), null);
+  for (const rel of ['.claude/settings.json', '.claude/settings.local.json']) {
+    assert.match(verdict('claude', runHome(W(join(root, rel), '{"env": {"NODE_OPTIONS": "--require=./x.cjs"}}'))) ?? '', /NODE_OPTIONS/, rel);
+  }
 });

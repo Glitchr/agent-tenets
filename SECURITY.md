@@ -25,9 +25,10 @@ The kit has no runtime dependencies beyond Node 22+, and it never contacts the n
 ## The guard's threat model
 
 The guard is a seatbelt for well-meaning agents, not a sandbox. It stops common mistakes: creating a
-`CLAUDE.md`, growing `AGENTS.md` past its budget, editing kit-owned files, and skipping the git hooks
-with `--no-verify`, `HUSKY=0`, a `core.hooksPath` change, a write under `.git/`, `disableAllHooks`, a substitution, `eval` or a `NODE_OPTIONS`
-preload. An agent that is determined to get around it can, for example by writing a script file and
+`CLAUDE.md`, growing `AGENTS.md` past its budget, editing kit-owned files, and skipping the git hooks.
+It reads `--no-verify`, `HUSKY=0`, `core.hooksPath`, substitutions, `eval` and `NODE_OPTIONS` preloads in
+shell calls, and it denies writes to the git dir and to Claude settings that would set `disableAllHooks`
+or a `NODE_OPTIONS` preload. An agent that is determined to get around it can, for example by writing a script file and
 running it. The git hooks and CI are the backstop, and changes to `.agents/` and `.claude/` should be
 reviewed as code.
 

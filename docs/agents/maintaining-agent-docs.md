@@ -46,7 +46,7 @@ Run `node .agents/kit/agent-docs.mjs check` at any time. Each failure names its 
 - K9 kit files differ from the release: review the change as code, or rerun the skill's upgrade.
 - K10 the skill is vendored in the repo (`.claude/skills/agent-docs/` or `.agents/skills/agent-docs/`): remove it and install the skill per machine.
 
-The guard (G1-G4) denies, as an agent writes, a `CLAUDE.md`, an edit that pushes the hub past budget, a change to a generated part, and a bypass of the git hooks. Generated parts include the kit code under `.agents/kit/` (only `config.json` is editable, and only into valid JSON), husky's runtime under `.husky/_/`, and in each git hook the kit's line plus every command above it: add your own commands below the kit's line, or edit the ones above it yourself. It also denies agent writes under `.git/` and `disableAllHooks` in `.claude/settings.json` or `.claude/settings.local.json`, since either can switch the hooks off.
+The guard (G1-G4) denies, as an agent writes, a `CLAUDE.md`, an edit that pushes the hub past budget, a change to a generated part, and a bypass of the git hooks. Generated parts include the kit code under `.agents/kit/` (only `config.json` is editable, and only into valid JSON), husky's runtime under `.husky/_/`, and in each git hook the kit's line plus every command above it: add your own commands below the kit's line, or edit the ones above it yourself. It also denies agent writes to the repo's git dir (a worktree's included), and `disableAllHooks` or a `NODE_OPTIONS` preload in the repo's or the user's Claude settings, since each can switch the hooks off.
 
 ## Bypassing hooks
 

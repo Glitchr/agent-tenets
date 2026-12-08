@@ -107,7 +107,9 @@ function hookView(text) {
   const above = (first === -1 ? [] : lines.slice(0, first))
     .filter((l) => l.trim() !== '' && !/^\s*#/.test(l))
     .map((l) => `above: ${l.trim()}`);
-  return [...above, markedLines(text)].filter((s) => s !== '').join('\n');
+  // the shebang picks the interpreter: `#!/bin/true` would run nothing
+  const shebang = first > 0 && lines[0].startsWith('#!') ? `shebang: ${lines[0].trim()}` : '';
+  return [shebang, ...above, markedLines(text)].filter((s) => s !== '').join('\n');
 }
 
 function gitattributesView(text) {

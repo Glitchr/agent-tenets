@@ -6,11 +6,12 @@
 //   G3 no edits to kit-owned parts         G4 no git-hook bypass from a shell call (D9)
 // Fails open on every error: Claude gets empty output, agy {"decision":"allow"}. Always exits 0.
 import { readFileSync, realpathSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { resolve, relative, dirname, basename, join, isAbsolute, sep, posix } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { runEntry } from './lib/entry.mjs';
 import { parseCall, formatDecision } from './lib/calls.mjs';
-import { bypassReason } from './lib/bypass.mjs';
+import { bypassReason, nodeOptionsLoads } from './lib/bypass.mjs';
 import { budgetFindings } from './lib/budget.mjs';
 import { parseConfig, DEFAULT_CONFIG } from './lib/config.mjs';
 import { isVendored } from './lib/discover.mjs';
@@ -20,6 +21,7 @@ import { bytes } from './lib/text.mjs';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const CONFIG = '.agents/kit/config.json';
+const SETTINGS = '.claude/settings.json';
 const SETTINGS_LOCAL = '.claude/settings.local.json';
 const CLAUDE_FILE = /^claude(\.local)?\.md$/i;
 
@@ -65,13 +67,55 @@ function realish(p) {
   }
 }
 
-/** Repo-relative '/' path of the call's target, or null when it is outside the repo or has none. */
-function targetRel(root, call, cwd) {
-  if (!call.path) return null;
-  const abs = resolve(typeof cwd === 'string' && cwd !== '' ? cwd : process.cwd(), call.path);
-  const rel = relative(realish(root), realish(abs));
-  if (rel === '' || rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) return null;
-  return canonRel(rel.split(sep).join('/'));
+/** `abs` relative to `dir` ('' for `dir` itself), or null when it is outside `dir`. */
+function relIn(dir, abs) {
+  const rel = relative(dir, abs);
+  return rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel) ? null : rel;
+}
+
+/**
+ * The repo's git dirs. In a linked worktree or a `--separate-git-dir` repo, `.git` is a file naming a git
+ * dir outside the repo, and `commondir` there names the one that holds `config` and `hooks/` (2.0.3).
+ */
+function gitDirs(root) {
+  const dot = join(root, '.git');
+  let text;
+  try { text = readFileSync(dot, 'utf8'); } catch { return [realish(dot)]; } // a directory, or none
+  const m = /^gitdir:\s*(.+?)\s*$/m.exec(text);
+  if (!m) return [realish(dot)];
+  const dir = resolve(root, m[1]);
+  let common = dir;
+  try { common = resolve(dir, readFileSync(join(dir, 'commondir'), 'utf8').trim()); } catch { /* not a worktree */ }
+  return [dot, dir, common].map(realish);
+}
+
+const gitState = (shown) => `Blocked: \`${shown}\` is git's own state (config, hooks), which decides whether the repo's hooks run. Its owner changes it with \`git config\` in their own terminal.`;
+
+const USER_SETTINGS = ['settings.json', 'settings.local.json'];
+
+/** Deny text when settings JSON would switch every hook off or preload code into them, else null. */
+function hookTamper(shown, after) {
+  if (after === null) return null;
+  let s;
+  try { s = JSON.parse(after); } catch { return null; }
+  if (s?.disableAllHooks) {
+    return `Blocked: \`disableAllHooks\` in \`${shown}\` switches off every hook, this guard and the version notice included. Its owner sets it by hand if they mean to.`;
+  }
+  const env = s?.env && typeof s.env === 'object' ? s.env : {};
+  if (Object.entries(env).some(([k, v]) => typeof v === 'string' && nodeOptionsLoads(k, v))) {
+    return `Blocked: a \`NODE_OPTIONS\` preload in \`${shown}\` runs code inside every hook, this guard included. Its owner sets it by hand if they mean to.`;
+  }
+  return null;
+}
+
+/** The deny reason for a write outside the repo: its git dirs and the user's Claude settings. */
+function outsideReason(root, call, abs) {
+  if (gitDirs(root).some((d) => relIn(d, abs) !== null)) return gitState(abs);
+  const claudeHome = realish(join(homedir(), '.claude'));
+  if (!USER_SETTINGS.some((n) => relIn(join(claudeHome, n), abs) === '')) return null;
+  let before = null;
+  try { before = readFileSync(abs, 'utf8'); } catch { /* a new file */ }
+  return hookTamper(abs, resultOf(call, before));
 }
 
 // A malformed config.json keeps G1, G3 and G4 running on DEFAULT_CONFIG (2.0.3: an agent that breaks the
@@ -85,9 +129,7 @@ const sameRel = (a, b) => (FOLD_CASE ? a.toLowerCase() === b.toLowerCase() : a =
 /** Deny text for a write under `.agents/kit/` other than config.json: the installer and `sync` own that code. */
 function kitCode(rel) {
   const lower = FOLD_CASE ? rel.toLowerCase() : rel;
-  if (lower.startsWith('.git/')) {
-    return `Blocked: \`${rel}\` is git's own state (config, hooks), which decides whether the repo's hooks run. Its owner changes it with \`git config\` in their own terminal.`;
-  }
+  if (lower.startsWith('.git/')) return gitState(rel);
   if (lower.startsWith('.husky/_/')) {
     return `Blocked: \`${rel}\` is husky's generated runtime; every git hook runs through it. \`npx husky\` regenerates it.`;
   }
@@ -116,10 +158,6 @@ function unappliable(rel, config, before) {
   try { owned = ownedView(rel, before, config, { husky: false }) ?? ''; } catch { return null; }
   return owned === '' ? null
     : `Blocked: the guard could not find this edit's target in \`${rel}\`, which has kit-owned parts; make the edit target exact text from the file.`;
-}
-
-function disablesHooks(text) {
-  try { return Boolean(JSON.parse(text)?.disableAllHooks); } catch { return false; }
 }
 
 function g3(root, call, rel, config, before, after) {
@@ -173,8 +211,12 @@ export function decide(call, root, cwd) {
     return bypassReason(call.command, { hooksPath });
   }
   if (call.kind !== 'write' && call.kind !== 'edit') return null;
-  const rel = targetRel(root, call, cwd);
-  if (rel === null) return null;
+  if (!call.path) return null;
+  const abs = realish(resolve(typeof cwd === 'string' && cwd !== '' ? cwd : process.cwd(), call.path));
+  const inside = relIn(realish(root), abs);
+  if (inside === '') return null;
+  if (inside === null) return outsideReason(root, call, abs);
+  const rel = canonRel(inside.split(sep).join('/'));
   const denied = g1(rel, config);
   if (denied) return denied;
   const kitFile = kitCode(rel);
@@ -182,8 +224,9 @@ export function decide(call, root, cwd) {
   const before = readText(root, rel);
   const after = resultOf(call, before);
   if (after === null) return unappliable(rel, config, before);
-  if (sameRel(rel, SETTINGS_LOCAL) && disablesHooks(after)) {
-    return `Blocked: \`disableAllHooks\` in \`${rel}\` switches off every hook, this guard and the version notice included. Its owner sets it by hand if they mean to.`;
+  if (sameRel(rel, SETTINGS_LOCAL) || sameRel(rel, SETTINGS)) {
+    const tamper = hookTamper(rel, after);
+    if (tamper) return tamper;
   }
   if (sameRel(rel, CONFIG)) {
     try { parseConfig(after); } catch {
