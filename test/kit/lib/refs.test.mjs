@@ -7,7 +7,7 @@ const find = (text, { tracked = [], code = () => false, config = DEFAULT_CONFIG,
   referenceFindings({ files: { [rel]: text }, tracked, codeText: code, config });
 
 test('URLs, home, absolute, drive and $ tokens are skipped', () => {
-  const t = 'See `https://app.gohighlevel.com`, `~/Documents/x.ps1`, `/etc/x.conf`, `C:\\dev\\x.ps1`, `$HOME/a/b.txt`.\n';
+  const t = 'See `https://app.example.com`, `~/Documents/x.ps1`, `/etc/x.conf`, `C:\\dev\\x.ps1`, `$HOME/a/b.txt`.\n';
   assert.deepEqual(find(t), []);
 });
 

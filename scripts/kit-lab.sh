@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Dev-only lab: measures the kit's PreToolUse guard against the real `claude` and `agy` CLIs.
-# Usage: kit-lab.sh [lab-dir]   (default D:/Documents/dev/_canary-lab/kit; re-runs use kit-2, kit-3, ...)
+# Usage: kit-lab.sh [lab-dir]   (default ../_canary-lab/kit beside this repo; re-runs use kit-2, kit-3, ...)
 # Refuses an existing dir and any path under %TEMP%\claude\. It never deletes anything.
 # Safety: every agent prompt asks only for a file write, a file read, or an empty commit inside the lab repo
 # (a fresh `git init`, no remote). If the guard fails, the damage is one empty commit in that throwaway repo.
@@ -9,7 +9,7 @@ set -u
 # would re-initialize that repo (core.bare=true) instead of creating the lab.
 unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX GIT_OBJECT_DIRECTORY GIT_COMMON_DIR
 SKILL="$(cd "$(dirname "$0")/../skills/agent-docs" && pwd)"
-LAB="${1:-D:/Documents/dev/_canary-lab/kit}"
+LAB="${1:-$(cd "$(dirname "$0")/../.." && pwd)/_canary-lab/kit}"
 case "$(printf '%s' "$LAB" | tr 'A-Z' 'a-z' | sed 's|\\|/|g')" in
   */temp/claude/*|*/tmp/claude/*) echo "refusing a lab dir under the temp claude dir: $LAB" >&2; exit 2 ;;
 esac
