@@ -193,7 +193,7 @@ const LOADER = /(^|\s)(--import|--require|-r|--loader|--experimental-loader)(=|\
 export const nodeOptionsLoads = (name, value) => /^NODE_OPTIONS$/i.test(name) && LOADER.test(value);
 const NODE_OPTIONS_WHY = 'NODE_OPTIONS with --import, --require or --loader runs code inside the git hooks, which can skip them.';
 
-const envReason = (name, value) => {
+export const envReason = (name, value) => {
   if (/^(HUSKY|AGENT_DOCS_TEST_THROW)$/i.test(name) && hasSub(value)) {
     return `a command substitution sets ${name}, which can turn the git hooks off.`;
   }

@@ -290,3 +290,30 @@ test('settings that switch hooks off or preload code into them are denied, user-
     assert.match(verdict('claude', runHome(W(join(root, rel), '{"env": {"NODE_OPTIONS": "--require=./x.cjs"}}'))) ?? '', /NODE_OPTIONS/, rel);
   }
 });
+
+test('settings env that turns the git hooks off is denied; CLAUDE_CONFIG_DIR and NTFS aliases count as user settings', () => {
+  const root = makeRepo({ 'AGENTS.md': 'hub\n', '.claude/settings.json': '{}\n' }, { kit: true });
+  const home = mkdtempSync(join(tmpdir(), 'agent-docs-home-'));
+  const cfgDir = mkdtempSync(join(tmpdir(), 'agent-docs-cfg-'));
+  after(() => { rmSync(home, { recursive: true, force: true }); rmSync(cfgDir, { recursive: true, force: true }); });
+  const runHome = (stdin) => {
+    const r = spawnSync(process.execPath, [join(root, '.agents', 'kit', 'guard.mjs')], {
+      input: JSON.stringify(stdin), encoding: 'utf8', cwd: join(root, '.agents'),
+      env: { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: cfgDir },
+    });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout;
+  };
+  const W = (abs, content) => ({ hook_event_name: 'PreToolUse', cwd: root, tool_name: 'Write', tool_input: { file_path: abs, content } });
+  const settings = join(root, '.claude', 'settings.json');
+  assert.match(verdict('claude', runHome(W(settings, '{"env": {"HUSKY": "0"}}'))) ?? '', /HUSKY/);
+  assert.match(verdict('claude', runHome(W(settings, '{"env": {"GIT_CONFIG_COUNT": "1"}}'))) ?? '', /GIT_CONFIG_COUNT/);
+  assert.equal(verdict('claude', runHome(W(settings, '{"env": {"HUSKY": "1", "DEBUG": "x"}}'))), null);
+  assert.match(verdict('claude', runHome(W(join(cfgDir, 'settings.json'), '{"disableAllHooks": true}'))) ?? '', /disableAllHooks/);
+  assert.match(verdict('claude', runHome(W(join(home, '.claude', 'settings.json'), '{"disableAllHooks": true}'))) ?? '', /disableAllHooks/);
+  if (process.platform === 'win32') {
+    for (const alias of ['settings.json.', 'settings.json ', 'settings.json::$DATA', 'SETTINGS.JSON']) {
+      assert.match(verdict('claude', runHome(W(join(cfgDir, alias), '{"disableAllHooks": true}'))) ?? '', /disableAllHooks/, alias);
+    }
+  }
+});

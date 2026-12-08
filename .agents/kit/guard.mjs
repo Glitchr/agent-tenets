@@ -7,11 +7,11 @@
 // Fails open on every error: Claude gets empty output, agy {"decision":"allow"}. Always exits 0.
 import { readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { resolve, relative, dirname, basename, join, isAbsolute, sep, posix } from 'node:path';
+import { resolve, relative, dirname, basename, join, parse, isAbsolute, sep, posix } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { runEntry } from './lib/entry.mjs';
 import { parseCall, formatDecision } from './lib/calls.mjs';
-import { bypassReason, nodeOptionsLoads } from './lib/bypass.mjs';
+import { bypassReason, envReason, nodeOptionsLoads } from './lib/bypass.mjs';
 import { budgetFindings } from './lib/budget.mjs';
 import { parseConfig, DEFAULT_CONFIG } from './lib/config.mjs';
 import { isVendored } from './lib/discover.mjs';
@@ -31,6 +31,19 @@ const LOCAL_FIX = 'A contributor who wants a CLAUDE.local.md sets Claude\'s "Pro
 const FOLD_CASE = process.platform === 'win32' || process.platform === 'darwin';
 const KIT_PATHS = ['AGENTS.md', '.agents/hooks.json', '.claude/settings.json', '.gitattributes'];
 
+// NTFS writes `AGENTS.md.`, `AGENTS.md ` and `AGENTS.md::$DATA` to AGENTS.md
+function ntfsSeg(seg) {
+  const clean = seg.replace(/:.*$/, '').replace(/[. ]+$/, '');
+  return clean === '' ? seg : clean;
+}
+
+/** An absolute path with each segment after the drive cleaned as NTFS would (Windows only). */
+function ntfsAbs(abs) {
+  if (process.platform !== 'win32') return abs;
+  const { root } = parse(abs);
+  return root + abs.slice(root.length).split(sep).map(ntfsSeg).join(sep);
+}
+
 /**
  * The repo-relative path with every kit-known path in its canonical case. On a case-insensitive
  * filesystem `agents.md` and `.Claude/Settings.json` name the kit's files, so G2/G3 and the owned-file
@@ -38,11 +51,7 @@ const KIT_PATHS = ['AGENTS.md', '.agents/hooks.json', '.claude/settings.json', '
  */
 export function canonRel(path, fold = FOLD_CASE) {
   if (!fold) return path;
-  // NTFS writes `AGENTS.md.`, `AGENTS.md ` and `AGENTS.md::$DATA` to AGENTS.md
-  const rel = path.split('/').map((seg) => {
-    const clean = seg.replace(/:.*$/, '').replace(/[. ]+$/, '');
-    return clean === '' ? seg : clean;
-  }).join('/');
+  const rel = path.split('/').map(ntfsSeg).join('/');
   const lower = rel.toLowerCase();
   const known = KIT_PATHS.find((p) => p.toLowerCase() === lower);
   if (known) return known;
@@ -101,18 +110,25 @@ function hookTamper(shown, after) {
   if (s?.disableAllHooks) {
     return `Blocked: \`disableAllHooks\` in \`${shown}\` switches off every hook, this guard and the version notice included. Its owner sets it by hand if they mean to.`;
   }
+  // settings env reaches every hook and every shell the agent opens, so it gets the shell's env rules
   const env = s?.env && typeof s.env === 'object' ? s.env : {};
-  if (Object.entries(env).some(([k, v]) => typeof v === 'string' && nodeOptionsLoads(k, v))) {
-    return `Blocked: a \`NODE_OPTIONS\` preload in \`${shown}\` runs code inside every hook, this guard included. Its owner sets it by hand if they mean to.`;
+  for (const [k, v] of Object.entries(env)) {
+    if (typeof v !== 'string') continue;
+    const why = envReason(k, v) ?? (nodeOptionsLoads(k, v) ? 'a NODE_OPTIONS preload runs code inside every hook, this guard included.' : null);
+    if (why) return `Blocked: \`env\` in \`${shown}\` reaches every hook and shell, and ${why} Its owner sets it by hand if they mean to.`;
   }
   return null;
+}
+
+/** Where Claude Code keeps user settings: `CLAUDE_CONFIG_DIR` when set, and `~/.claude` regardless. */
+function claudeHomes() {
+  return [process.env.CLAUDE_CONFIG_DIR, join(homedir(), '.claude')].filter(Boolean).map(realish);
 }
 
 /** The deny reason for a write outside the repo: its git dirs and the user's Claude settings. */
 function outsideReason(root, call, abs) {
   if (gitDirs(root).some((d) => relIn(d, abs) !== null)) return gitState(abs);
-  const claudeHome = realish(join(homedir(), '.claude'));
-  if (!USER_SETTINGS.some((n) => relIn(join(claudeHome, n), abs) === '')) return null;
+  if (!claudeHomes().some((h) => USER_SETTINGS.some((n) => relIn(join(h, n), abs) === ''))) return null;
   let before = null;
   try { before = readFileSync(abs, 'utf8'); } catch { /* a new file */ }
   return hookTamper(abs, resultOf(call, before));
@@ -212,7 +228,7 @@ export function decide(call, root, cwd) {
   }
   if (call.kind !== 'write' && call.kind !== 'edit') return null;
   if (!call.path) return null;
-  const abs = realish(resolve(typeof cwd === 'string' && cwd !== '' ? cwd : process.cwd(), call.path));
+  const abs = ntfsAbs(realish(resolve(typeof cwd === 'string' && cwd !== '' ? cwd : process.cwd(), call.path)));
   const inside = relIn(realish(root), abs);
   if (inside === '') return null;
   if (inside === null) return outsideReason(root, call, abs);
