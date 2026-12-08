@@ -62,7 +62,8 @@ test('generated files: whole text when marked, null when hand-written', () => {
 
 test('git hooks: a line that can end the hook before the marked line is owned too', () => {
   const plain = '#!/bin/sh\nnpm test\nfoo # agent-docs\n';
-  for (const stop of ['exit 0', '  exit', 'return 0', 'exec true', '[ -n "$CI" ] && exit 0']) {
+  for (const stop of ['exit 0', '  exit', 'return 0', 'exec true', '[ -n "$CI" ] && exit 0', 'if true; then exit 0; fi',
+    '{ exit; }', '( exit 0 )', 'kill $', '. ./skip.sh', 'source ./skip.sh', 'f() { exit 0; }']) {
     const t = plain.replace('npm test', `npm test\n${stop}`);
     assert.notEqual(ownedView('.husky/pre-commit', t, cfg, ctx), ownedView('.husky/pre-commit', plain, cfg, ctx), stop);
   }

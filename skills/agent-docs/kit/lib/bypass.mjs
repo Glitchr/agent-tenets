@@ -10,8 +10,10 @@ const EVALS = new Set(['eval', 'iex', 'invoke-expression']);
 const MARK = String.fromCharCode(1);
 const SUB = new RegExp(`${MARK}([0-9]+)${MARK}`, 'g');
 const hasSub = (t) => t.includes(MARK);
-// Substitutions whose output can't carry a flag: git refuses ref names that start with "-".
-const SAFE_SUB = /^\s*git\s+(rev-parse|symbolic-ref|merge-base|branch\s+--show-current)\b[^`$|;&<>]*$/;
+// The exact substitutions whose output can't carry a flag: git refuses ref names that start with "-", and
+// no other option is allowed (`rev-parse --flags` and `--sq-quote` echo their arguments back).
+const REF = String.raw`[\w./@{}^~][\w./@{}^~-]*`;
+const SAFE_SUB = new RegExp(String.raw`^\s*git\s+(branch\s+--show-current|rev-parse\s+(--abbrev-ref\s+)?${REF}|symbolic-ref\s+(--short\s+)?HEAD|merge-base\s+${REF}\s+${REF})\s*$`);
 const WRAPPERS = new Set(['env', 'export', 'sudo', 'nohup', 'command', 'exec', 'xargs', 'set', 'time', 'nice', 'builtin']);
 const GIT_CONFIG_ENV = /^GIT_CONFIG_(PARAMETERS|COUNT|KEY_\w+|VALUE_\w+)$/i;
 const VALUE_SHORT = new Set(['m', 'F', 'C', 'c', 't']); // take the rest of the token, or the next token
@@ -220,11 +222,12 @@ function gitGlobals(tokens, start, hooksPath) {
 }
 
 function analyze(tokens, hooksPath, subs) {
-  // A NODE_OPTIONS preload runs code inside the kit's hooks. Allowed for one non-git command (`--import tsx`).
-  const persists = /^(export|set|setx|set-item|si|new-item|set-content)$/i.test(tokens[0] ?? '') || /^\$env:/i.test(tokens[0] ?? '');
-  const runsGit = tokens.some(isGit);
+  // A NODE_OPTIONS preload runs code inside the kit's hooks if anything under it runs git. It is allowed
+  // only for a statement whose command is `node` itself (`NODE_OPTIONS='--import tsx' node x.ts`).
+  const command = tokens.find((t) => !/^(?:\$env:)?[A-Za-z_]\w*=/.test(t) && !WRAPPERS.has(baseName(t)) && !t.startsWith('-'));
+  const plainNode = command !== undefined && baseName(command) === 'node' && !tokens.some(isGit);
   for (const [name, value] of leadingAssignments(tokens)) {
-    if (nodeOptionsLoads(name, value) && (persists || runsGit)) return NODE_OPTIONS_WHY;
+    if (nodeOptionsLoads(name, value) && !plainNode) return NODE_OPTIONS_WHY;
   }
   for (const [name, value] of leadingAssignments(tokens)) {
     const why = envReason(name, value);

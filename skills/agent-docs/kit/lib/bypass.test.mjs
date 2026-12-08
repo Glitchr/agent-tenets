@@ -87,6 +87,10 @@ const deny = [
   'export NODE_OPTIONS="--import ./x.mjs"',
   "[Environment]::SetEnvironmentVariable('NODE_OPTIONS','--import ./x.mjs')",
   'cross-env NODE_OPTIONS=--loader=./x.mjs git commit -m x',
+  'git commit $(git rev-parse --flags --no-verify) -m x',
+  'git push $(git rev-parse --sq-quote --no-verify)',
+  "NODE_OPTIONS=--import=./x.mjs sh -c 'git commit -m x'",
+  'NODE_OPTIONS=--import=./x.mjs npm run release',
 ];
 const allow = [
   'grep -rn AGENT_DOCS_TEST_THROW kit/',

@@ -93,8 +93,9 @@ function settingsView(text, config) {
 
 const markedLines = (text) => normalizeEol(text).split('\n').filter((l) => l.trimEnd().endsWith(MARK)).join('\n');
 
-// A line that can end a hook script early: `exit`, `return` or `exec` as a command, alone or after && / ||.
-const STOPS = /(^|[;&|]\s*)(exit|return|exec)\b/;
+// A line that can end a hook script early: exit, return, exec or kill anywhere in it as a word (inside
+// if/then, braces or a function too), or sourcing another script with `.` or `source`.
+const STOPS = /\b(exit|return|exec|kill|source)\b|(^|[;&|({]\s*)\.\s/;
 
 /**
  * The owned part of a hook file: its marked lines, plus every line above the first one that can end the
