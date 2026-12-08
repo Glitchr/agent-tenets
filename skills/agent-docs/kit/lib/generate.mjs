@@ -56,11 +56,17 @@ export function ciWorkflow() {
 
 /**
  * Render `templates/maintaining-agent-docs.md`. Sections do not nest: `{{#full}}`/`{{#lite}}` are kept
- * for that profile only, `{{#ci}}` only when `ci` is "github" and `{{#noci}}` only when it isn't.
+ * for that profile only, `{{#ci}}` only when `ci` is "github" and `{{#noci}}` only when it isn't, and
+ * `{{#trailer}}` only with `full` and `rulesChangedTrailer` "required".
  */
-export function maintainingDoc({ version, profile, ci = 'none' }) {
+export function maintainingDoc({ version, profile, ci = 'none', trailer = 'required' }) {
   let t = readFileSync(DOC_TEMPLATE, 'utf8').replace(/\r\n?/g, '\n');
-  const keep = { full: profile === 'full', lite: profile === 'lite', ci: ci === 'github', noci: ci !== 'github' };
+  // `trailer` goes first: it sits between two `full` sections, and stripping it after them would let its
+  // closing tag eat the newline the last `{{/full}}` left, joining the next heading to the text above.
+  const keep = {
+    trailer: profile === 'full' && trailer === 'required',
+    full: profile === 'full', lite: profile === 'lite', ci: ci === 'github', noci: ci !== 'github',
+  };
   for (const [name, on] of Object.entries(keep)) {
     const section = new RegExp(`\\{\\{#${name}\\}\\}\\n?([\\s\\S]*?)\\{\\{/${name}\\}\\}\\n?`, 'g');
     t = t.replace(section, on ? '$1' : '');

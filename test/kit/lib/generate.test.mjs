@@ -115,3 +115,30 @@ test('maintainingDoc: the ci section and backstop sentence follow the ci setting
   assert.match(off, /"ci": "github"/);
   assert.doesNotMatch(on + off, /\{\{[#/]ci\}\}/);
 });
+
+test('maintainingDoc: rulesChangedTrailer "off" drops only the Rules-Changed bullet', () => {
+  const req = maintainingDoc({ version: '2.2.0', profile: 'full' });
+  const off = maintainingDoc({ version: '2.2.0', profile: 'full', trailer: 'off' });
+  const bullet = req.split('\n').find((l) => l.startsWith('- `Rules-Changed:'));
+  assert.ok(bullet);
+  assert.equal(off, req.replace(`${bullet}\n`, ''));
+  assert.match(off, /Docs-Reviewed:/);
+  const liteOff = maintainingDoc({ version: '2.2.0', profile: 'lite', trailer: 'off' });
+  assert.doesNotMatch(liteOff, /Rules-Changed:|\{\{/);
+});
+
+test('maintainingDoc: every heading keeps a blank line before it in every profile and trailer setting', () => {
+  for (const profile of ['full', 'lite']) {
+    for (const trailer of ['required', 'off']) {
+      const t = maintainingDoc({ version: '2.2.0', profile, trailer });
+      assert.doesNotMatch(t, /[^\n]\n## /, `${profile}/${trailer}`);
+    }
+  }
+});
+
+test('maintainingDoc: the guard paragraph names the config.json denials in both profiles', () => {
+  for (const profile of ['full', 'lite']) {
+    const t = maintainingDoc({ version: '2.2.0', profile });
+    for (const w of ['`ci`', '`profile` from `full` to `lite`', '`rulesChangedTrailer`']) assert.ok(t.includes(w), `${profile}: ${w}`);
+  }
+});
