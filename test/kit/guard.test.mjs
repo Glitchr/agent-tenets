@@ -362,6 +362,8 @@ test('an agent cannot switch profile from full to lite; lite to full and unrelat
     allow(lite, S.edit(lite, C, '"lite"', '"full"'));
     allow(lite, S.edit(lite, C, '"warn"', '"strict"'));
     allow(broken, S.write(broken, C, '{"profile": "lite"}'));
+    // Dropping `profile` from a lite file reads as full: an upgrade, so allowed.
+    allow(lite, S.write(lite, C, '{"staleness": "warn"}'));
   }
   if (process.platform === 'win32') {
     assert.match(verdict('claude', run(full, SHAPES.claude.edit(full, '.agents/kit/CONFIG.json', '"full"', '"lite"'))) ?? '', /`profile`/);
@@ -389,6 +391,48 @@ test('an agent cannot turn rulesChangedTrailer off; turning it on and unrelated 
   }
 });
 
+for (const [key, strong, weak, text] of [
+  ['staleness', 'strict', 'warn', /`staleness` from `strict` to `warn`/],
+  ['referenceCheck', 'error', 'warn', /`referenceCheck` from `error` to `warn`/],
+]) {
+  test(`an agent cannot move ${key} from "${strong}" back to "${weak}"; raising it and unrelated edits are allowed`, () => {
+    const hi = makeRepo({ 'AGENTS.md': 'hub\n', [C]: `{\n  "${key}": "${strong}"\n}\n` }, { kit: true });
+    const lo = makeRepo({ 'AGENTS.md': 'hub\n', [C]: `{\n  "${key}": "${weak}",\n  "profile": "full"\n}\n` }, { kit: true });
+    const broken = makeRepo({ 'AGENTS.md': 'hub\n', [C]: '{ nope' }, { kit: true });
+    for (const shape of ['claude', 'agy']) {
+      const S = SHAPES[shape];
+      const deny = (root, p) => assert.match(verdict(shape, run(root, p)) ?? '', text);
+      const allow = (root, p) => assert.equal(verdict(shape, run(root, p)), null);
+      deny(hi, S.edit(hi, C, `"${strong}"`, `"${weak}"`));
+      deny(hi, S.write(hi, C, '{}'));
+      allow(lo, S.edit(lo, C, `"${weak}"`, `"${strong}"`));
+      allow(lo, S.edit(lo, C, '"full"', '"full" ')); // unrelated edit while weak
+      allow(broken, S.write(broken, C, `{"${key}": "${weak}"}`));
+    }
+  });
+}
+
+test('an agent cannot remove claude-code, agy or codex from tools; adding a tool or dropping an unknown one is allowed', () => {
+  const all = makeRepo({ 'AGENTS.md': 'hub\n', [C]: '{"tools": ["claude-code", "agy", "codex"]}' }, { kit: true });
+  const agy = makeRepo({ 'AGENTS.md': 'hub\n', [C]: '{"tools": ["agy"]}' }, { kit: true });
+  const extra = makeRepo({ 'AGENTS.md': 'hub\n', [C]: '{"tools": ["agy", "x"]}' }, { kit: true });
+  const none = makeRepo({ 'AGENTS.md': 'hub\n' }, { kit: true });
+  const nokey = makeRepo({ 'AGENTS.md': 'hub\n', [C]: '{"profile": "full"}' }, { kit: true });
+  const broken = makeRepo({ 'AGENTS.md': 'hub\n', [C]: '{ nope' }, { kit: true });
+  for (const shape of ['claude', 'agy']) {
+    const S = SHAPES[shape];
+    const deny = (root, p, tool) => assert.match(verdict(shape, run(root, p)) ?? '', new RegExp(`removing \`${tool}\` from \`tools\``));
+    const allow = (root, p) => assert.equal(verdict(shape, run(root, p)), null);
+    deny(all, S.write(all, C, '{"tools": ["claude-code", "agy"]}'), 'codex');
+    deny(all, S.edit(all, C, '"claude-code", ', ''), 'claude-code');
+    deny(none, S.write(none, C, '{"tools": ["claude-code"]}'), 'agy');
+    deny(nokey, S.write(nokey, C, '{"profile": "full", "tools": ["claude-code", "agy"]}'), 'codex');
+    allow(agy, S.write(agy, C, '{"tools": ["agy", "codex"]}'));
+    allow(extra, S.write(extra, C, '{"tools": ["agy"]}'));
+    allow(broken, S.write(broken, C, '{"tools": ["agy"]}'));
+  }
+});
+
 test('config rules report in order ci, profile, trailer', () => {
   const both = makeRepo({ 'AGENTS.md': 'hub\n', [C]: '{"ci": "github", "profile": "full"}' }, { kit: true });
   const two = makeRepo({ 'AGENTS.md': 'hub\n', [C]: '{"profile": "full", "rulesChangedTrailer": "required"}' }, { kit: true });
@@ -399,6 +443,10 @@ test('config rules report in order ci, profile, trailer', () => {
     const r = verdict(shape, run(two, S.write(two, C, '{"profile": "lite", "rulesChangedTrailer": "off"}'))) ?? '';
     assert.match(r, /`profile` from `full` to `lite`/);
     assert.doesNotMatch(r, /`rulesChangedTrailer`/);
+    const st = makeRepo({ 'AGENTS.md': 'hub\n', [C]: '{"profile": "full", "staleness": "strict"}' }, { kit: true });
+    const r2 = verdict(shape, run(st, S.write(st, C, '{"profile": "lite", "staleness": "warn"}'))) ?? '';
+    assert.match(r2, /`profile` from `full` to `lite`/);
+    assert.doesNotMatch(r2, /`staleness`/);
   }
 });
 

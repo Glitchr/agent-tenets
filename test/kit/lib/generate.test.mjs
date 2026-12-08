@@ -5,6 +5,7 @@ import {
   adapterFile, docsRulesBlock, applyManagedBlock, maintainingDoc, gitHookLines, BEGIN, END, GENERATED, ciWorkflow, CI_MARKER,
 } from '../../../skills/agent-docs/kit/lib/generate.mjs';
 import { bytes } from '../../../skills/agent-docs/kit/lib/text.mjs';
+import { CASES } from '../fixtures/maintaining/render.mjs';
 
 test('adapterFile has frontmatter, marker first after it, and the import', () => {
   const t = adapterFile('supabase/functions');
@@ -139,6 +140,15 @@ test('maintainingDoc: every heading keeps a blank line before it in every profil
 test('maintainingDoc: the guard paragraph names the config.json denials in both profiles', () => {
   for (const profile of ['full', 'lite']) {
     const t = maintainingDoc({ version: '2.2.0', profile });
-    for (const w of ['`ci`', '`profile` from `full` to `lite`', '`rulesChangedTrailer`']) assert.ok(t.includes(w), `${profile}: ${w}`);
+    for (const w of ['`ci`', '`profile` from `full` to `lite`', '`rulesChangedTrailer`', '`staleness`', '`referenceCheck`', 'from `tools`']) {
+      assert.ok(t.includes(w), `${profile}: ${w}`);
+    }
+  }
+});
+
+test('maintainingDoc: each profile and setting renders byte for byte as its golden fixture', () => {
+  for (const [name, args] of Object.entries(CASES)) {
+    const want = readFileSync(new URL(`../fixtures/maintaining/${name}.md`, import.meta.url), 'utf8').replace(/\r\n?/g, '\n');
+    assert.equal(maintainingDoc(args), want, `${name}: rerun node test/kit/fixtures/maintaining/render.mjs and review the diff`);
   }
 });
