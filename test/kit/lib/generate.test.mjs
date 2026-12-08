@@ -146,9 +146,9 @@ test('maintainingDoc: the guard paragraph names the config.json denials in both 
   }
 });
 
-test('maintainingDoc: each profile and setting renders byte for byte as its golden fixture', () => {
+test('maintainingDoc: each profile and setting renders as its golden fixture, line endings aside', () => {
   for (const [name, args] of Object.entries(CASES)) {
     const want = readFileSync(new URL(`../fixtures/maintaining/${name}.md`, import.meta.url), 'utf8').replace(/\r\n?/g, '\n');
-    assert.equal(maintainingDoc(args), want, `${name}: rerun node test/kit/fixtures/maintaining/render.mjs and review the diff`);
+    assert.equal(maintainingDoc(args), want, `${name}: rerun node test/kit/fixtures/maintaining/render.mjs --write and review the diff`);
   }
 });

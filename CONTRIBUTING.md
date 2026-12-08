@@ -67,7 +67,7 @@ its file hashes in `kit/manifests/<version>`. After changing any shipped kit fil
 4. Reinstall the kit into this repo so the dogfood copy matches:
    `node skills/agent-docs/scripts/install-kit.mjs . --profile lite --tools claude-code,agy`.
 5. After a change to `kit/templates/maintaining-agent-docs.md` or `maintainingDoc`, run
-   `node test/kit/fixtures/maintaining/render.mjs` and review the fixture diff before committing.
+   `node test/kit/fixtures/maintaining/render.mjs --write` and review the fixture diff before committing.
    The fixtures carry the generated marker, so the guard denies hand edits to them; the script is how
    they change.
 

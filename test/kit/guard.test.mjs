@@ -433,20 +433,27 @@ test('an agent cannot remove claude-code, agy or codex from tools; adding a tool
   }
 });
 
-test('config rules report in order ci, profile, trailer', () => {
-  const both = makeRepo({ 'AGENTS.md': 'hub\n', [C]: '{"ci": "github", "profile": "full"}' }, { kit: true });
-  const two = makeRepo({ 'AGENTS.md': 'hub\n', [C]: '{"profile": "full", "rulesChangedTrailer": "required"}' }, { kit: true });
-  for (const shape of ['claude', 'agy']) {
-    const S = SHAPES[shape];
-    // Passes before the change too: it pins that ci stays first.
-    assert.match(verdict(shape, run(both, S.write(both, C, '{"ci": "none", "profile": "lite"}'))) ?? '', /`ci`/);
-    const r = verdict(shape, run(two, S.write(two, C, '{"profile": "lite", "rulesChangedTrailer": "off"}'))) ?? '';
-    assert.match(r, /`profile` from `full` to `lite`/);
-    assert.doesNotMatch(r, /`rulesChangedTrailer`/);
-    const st = makeRepo({ 'AGENTS.md': 'hub\n', [C]: '{"profile": "full", "staleness": "strict"}' }, { kit: true });
-    const r2 = verdict(shape, run(st, S.write(st, C, '{"profile": "lite", "staleness": "warn"}'))) ?? '';
-    assert.match(r2, /`profile` from `full` to `lite`/);
-    assert.doesNotMatch(r2, /`staleness`/);
+// Each pair downgrades two neighbouring rules at once; the earlier rule's text must win. Together the
+// pairs pin the whole chain, so swapping any two neighbours fails one of them.
+const ORDER = [
+  ['ci', { ci: 'github' }, { ci: 'none' }, /turning `ci` off/],
+  ['profile', { profile: 'full' }, { profile: 'lite' }, /`profile` from `full` to `lite`/],
+  ['trailer', { rulesChangedTrailer: 'required' }, { rulesChangedTrailer: 'off' }, /`rulesChangedTrailer` off/],
+  ['staleness', { staleness: 'strict' }, { staleness: 'warn' }, /`staleness` from/],
+  ['referenceCheck', { referenceCheck: 'error' }, { referenceCheck: 'warn' }, /`referenceCheck` from/],
+  ['tools', { tools: ['claude-code', 'agy', 'codex'] }, { tools: ['agy'] }, /from `tools`/],
+];
+
+test('config rules report in order ci, profile, trailer, staleness, referenceCheck, tools', () => {
+  for (let i = 0; i + 1 < ORDER.length; i++) {
+    const [first, firstWas, firstNext, firstText] = ORDER[i];
+    const [second, secondWas, secondNext, secondText] = ORDER[i + 1];
+    const root = makeRepo({ 'AGENTS.md': 'hub\n', [C]: JSON.stringify({ ...firstWas, ...secondWas }) }, { kit: true });
+    for (const shape of ['claude', 'agy']) {
+      const r = verdict(shape, run(root, SHAPES[shape].write(root, C, JSON.stringify({ ...firstNext, ...secondNext })))) ?? '';
+      assert.match(r, firstText, `${first} before ${second}`);
+      assert.doesNotMatch(r, secondText, `${first} before ${second}`);
+    }
   }
 });
 
