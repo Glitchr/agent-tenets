@@ -253,6 +253,17 @@ test('K6 warns once per law section that holds no `- ` bullets (a hub written wi
   assert.deepEqual(run(root, cfgFor({ lawSections: ['Nope'] })).filter((x) => x.id === 'K6'), [], 'no such section: nothing to warn about');
 });
 
+// 2.3.1: on the full profile an empty lawSections made K6 check zero hub lines and pass in silence.
+test('K6 warns when the full profile names no law sections; lite does not', () => {
+  const root = synced();
+  const f = run(root, cfgFor({ lawSections: [] })).filter((x) => x.id === 'K6');
+  assert.equal(f.length, 1, JSON.stringify(f));
+  assert.equal(f[0].level, 'warn');
+  assert.match(f[0].message, /lawSections/);
+  assert.match(f[0].fix, /config\.json/);
+  assert.deepEqual(run(root, cfgFor({ lawSections: [], profile: 'lite' })).filter((x) => x.id === 'K6'), []);
+});
+
 test('K3: a hand-edited CI workflow, and a generated one left behind with ci off, each name the fix', () => {
   const on = cfgFor({ ci: 'github' });
   const root = synced({}, on);

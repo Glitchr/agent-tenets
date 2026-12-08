@@ -43,6 +43,63 @@ function closeParen(cmd, open) {
  * Split into statements of unquoted words. A `$(...)`, or a backtick pair inside double quotes, becomes a
  * marker in its word and its text goes to `subs`. A statement read after a single `|` gets `piped = true`.
  */
+/** The heredoc delimiter after `<<` at `start`: {delim, quoted, strip, end}; any quoting turns expansion off. */
+function parseHeredocStart(cmd, start) {
+  let j = start;
+  const strip = cmd[j] === '-';
+  if (strip) j++;
+  while (cmd[j] === ' ' || cmd[j] === '\t') j++;
+  let delim = '';
+  let quoted = false;
+  while (j < cmd.length && !/[\s;&|()<>]/.test(cmd[j])) {
+    if (cmd[j] === "'" || cmd[j] === '"') {
+      quoted = true;
+      const q = cmd[j];
+      for (j++; j < cmd.length && cmd[j] !== q; j++) delim += cmd[j];
+      j++;
+    } else if (cmd[j] === '\\') {
+      quoted = true;
+      delim += cmd[j + 1] ?? '';
+      j += 2;
+    } else delim += cmd[j++];
+  }
+  return { delim, quoted, strip, end: j };
+}
+
+/** The body lines from `start` up to the delimiter line; `end` is the index of the newline that ends it. */
+function readHeredocBody(cmd, start, { delim, strip }) {
+  const lines = [];
+  let pos = start;
+  while (pos <= cmd.length) {
+    const nl = cmd.indexOf('\n', pos);
+    const stop = nl === -1 ? cmd.length : nl;
+    const line = cmd.slice(pos, stop).replace(/\r$/, '');
+    if ((strip ? line.replace(/^\t+/, '') : line) === delim) return { body: lines.join('\n'), end: stop };
+    lines.push(line);
+    if (nl === -1) break;
+    pos = nl + 1;
+  }
+  return { body: lines.join('\n'), end: cmd.length };
+}
+
+/** The `$(...)` and backtick texts an unquoted heredoc body still expands. */
+function bodySubstitutions(body) {
+  const out = [];
+  for (let i = 0; i < body.length; i++) {
+    if (body[i] === '$' && body[i + 1] === '(') {
+      const end = closeParen(body, i + 1);
+      out.push(body.slice(i + 2, end - 1));
+      i = end - 1;
+    } else if (body[i] === '`') {
+      const close = body.indexOf('`', i + 1);
+      if (close === -1) break;
+      out.push(body.slice(i + 1, close));
+      i = close;
+    }
+  }
+  return out;
+}
+
 function tokenize(cmd, subs = []) {
   const statements = [];
   let words = [];
@@ -56,9 +113,25 @@ function tokenize(cmd, subs = []) {
     piped = nextPiped;
   };
   const substitute = (text) => { subs.push(text); return `${MARK}${subs.length - 1}${MARK}`; };
+  // 2.3.1: heredocs declared on the current line; their bodies follow the next newline.
+  let pending = [];
   for (let i = 0; i < cmd.length; i++) {
     const ch = cmd[i];
-    if (ch === '$' && cmd[i + 1] === '(') {
+    if (ch === '<' && cmd[i + 1] === '<' && cmd[i + 2] !== '<') {
+      endWord();
+      const doc = parseHeredocStart(cmd, i + 2);
+      pending.push({ ...doc, owner: words });
+      i = doc.end - 1;
+    } else if (ch === '\n' && pending.length) {
+      // The bodies are the declaring command's stdin, not command words: attach them to that statement.
+      for (const doc of pending) {
+        const { body, end } = readHeredocBody(cmd, i + 1, doc);
+        (doc.owner.heredocs ??= []).push({ body, quoted: doc.quoted });
+        i = end;
+      }
+      pending = [];
+      endStatement();
+    } else if (ch === '$' && cmd[i + 1] === '(') {
       const end = closeParen(cmd, i + 1);
       word = (word ?? '') + substitute(cmd.slice(i + 2, end - 1));
       i = end - 1;
@@ -132,7 +205,9 @@ function cleanArgs(args) {
   return out;
 }
 
-const isNoVerifyLong = (t) => t.length >= '--no-ve'.length && '--no-verify'.startsWith(t) && t.startsWith('--no-ve');
+// 2.3.1: every subcommand whose --no-verify skips a hook the kit installs (commit-msg, pre-push, pre-commit).
+const NO_VERIFY_SUBS = new Set(['commit', 'push', 'merge', 'am', 'rebase']);
+const isNoVerifyLong =(t) => t.length >= '--no-ve'.length && '--no-verify'.startsWith(t) && t.startsWith('--no-ve');
 
 function hooksPathChange(args, hooksPath) {
   const i = args.findIndex(isHooksPathKey);
@@ -213,11 +288,12 @@ function gitGlobals(tokens, start, hooksPath) {
     if (t === '-c' && i + 1 < tokens.length) {
       const [k, ...v] = tokens[i + 1].split('=');
       const value = v.join('=');
-      if (isHooksPathKey(k) && normPath(value) !== normPath(hooksPath)) why = 'overriding core.hooksPath skips the repo\'s git hooks.';
-      else if (/^alias\./i.test(k)) why = aliasReason(value, hooksPath);
+      // 2.3.1: the first reason wins; a later harmless pair must not clear it.
+      if (isHooksPathKey(k) && normPath(value) !== normPath(hooksPath)) why ??= 'overriding core.hooksPath skips the repo\'s git hooks.';
+      else if (/^alias\./i.test(k)) why ??= aliasReason(value, hooksPath);
       i += 2;
     } else if (t.startsWith('--config-env=') && isHooksPathKey(t.slice(13).split('=')[0])) {
-      why = 'overriding core.hooksPath skips the repo\'s git hooks.'; i++;
+      why ??= 'overriding core.hooksPath skips the repo\'s git hooks.'; i++;
     } else if (t === '-C' || t === '--git-dir' || t === '--work-tree' || t === '--namespace') {
       i += 2;
     } else i++;
@@ -244,7 +320,7 @@ function analyze(tokens, hooksPath, subs) {
     if (why) return why;
     const sub = tokens[s] ?? null;
     const rest = tokens.slice(s + 1);
-    const args = sub === 'commit' || sub === 'push' ? cleanArgs(rest) : rest;
+    const args = NO_VERIFY_SUBS.has(sub) ? cleanArgs(rest) : rest;
     // A launcher (cross-env, timeout 5 env, ...) can put the assignment anywhere before git.
     for (const t of [...tokens.slice(0, g), ...args]) {
       const m = /^(?:\$env:)?([A-Za-z_]\w*)=(.*)$/.exec(t);
@@ -252,9 +328,9 @@ function analyze(tokens, hooksPath, subs) {
       const why = m && envReason(m[1], m[2]);
       if (why) return why;
     }
-    if (sub === 'commit' || sub === 'push') {
+    if (NO_VERIFY_SUBS.has(sub)) {
       for (const t of args) {
-        for (const [, n] of t.matchAll(SUB)) {
+        for (const [, n] of sub === 'commit' || sub === 'push' ? t.matchAll(SUB) : []) {
           if (!SAFE_SUB.test(subs[n])) return `a command substitution in git ${sub}'s arguments hides them from the guard.`;
         }
         if (isNoVerifyLong(t)) return '--no-verify skips the git hooks.';
@@ -297,11 +373,21 @@ function findBypass(command, hooksPath) {
   for (const [k, tokens] of statements.entries()) {
     const why = analyze(tokens, hooksPath, subs);
     if (why) return why;
-    // `... | sh` or `... | iex` runs what the earlier statements print: read each of their words as a command.
     const head = baseName(tokens[0]);
+    // 2.3.1: a heredoc body is stdin. A shell with no -c runs it; any other program only reads it, but an
+    // unquoted body still expands its substitutions.
+    for (const { body, quoted } of tokens.heredocs ?? []) {
+      if (tokens.some((t) => SHELLS.has(baseName(t))) && !tokens.some((t) => SHELL_FLAG.test(t))) {
+        const inner = findBypass(body, hooksPath);
+        if (inner) return inner;
+      } else if (!quoted) subs.push(...bodySubstitutions(body));
+    }
+    // `... | sh` or `... | iex` runs what the earlier statements print: read each of their words, and each
+    // heredoc body they print, as a command.
     if (tokens.piped && (EVALS.has(head) || (SHELLS.has(head) && !tokens.some((t) => SHELL_FLAG.test(t))))) {
-      for (const word of statements.slice(0, k).flat()) {
-        const inner = findBypass(word, hooksPath);
+      const earlier = statements.slice(0, k);
+      for (const text of [...earlier.flat(), ...earlier.flatMap((s) => (s.heredocs ?? []).map((d) => d.body))]) {
+        const inner = findBypass(text, hooksPath);
         if (inner) return inner;
       }
     }

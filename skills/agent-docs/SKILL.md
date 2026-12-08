@@ -288,7 +288,7 @@ The per-tool delivery the kit generates (measured 2026-12-07 with Claude Code 2.
 | agy CLI | native `AGENTS.md` | a generated `.agents/hooks.json` entry that runs `node kit/nested-agents.mjs <dir>...`: it denies the first touch of a file under a listed directory, once per conversation, with the rules as the reason |
 | Antigravity IDE | assumed the same as agy | assumed the same; the per-contributor canary confirms it |
 | Codex | native `AGENTS.md` | native, when launched inside `<dir>` |
-| Cursor, Copilot | native `AGENTS.md` per their docs, not measured; no guard | Cursor: nested `AGENTS.md` per its docs, and its Terminal UI loads every `.claude/rules/*.md` whole; Copilot: the nearest `AGENTS.md` takes precedence per its docs; neither measured |
+| Cursor, Copilot | native `AGENTS.md` per their docs, not measured; no guard | Cursor: nested `AGENTS.md` per its docs (its docs URLs now redirect to xAI's Grok Build docs), and its Terminal UI loads every `.claude/rules/*.md` whole; Copilot: the nearest `AGENTS.md` takes precedence per its docs; neither measured |
 
 Not used: the `.agents/rules` glob rules, `model_decision` rules as the only delivery, `@` imports in the
 hub, `GEMINI.md` (Gemini CLI's individual plans ended 2026-06-18), `.github/copilot-instructions.md`.

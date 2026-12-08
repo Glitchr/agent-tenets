@@ -60,7 +60,7 @@ The guard (G1-G4) denies, as an agent writes, a `CLAUDE.md`, an edit that pushes
 
 ## Bypassing hooks
 
-Agents never bypass the git hooks (`--no-verify`, `HUSKY=0`, changing `core.hooksPath`). A bypass is the owner's, run in their own terminal. The guard that blocks agent bypasses is best effort: it reads substitutions, `eval`, pipes into a shell and `NODE_OPTIONS` preloads, but a script file or variable indirection can still slip past it. The git hooks run on the same machine as the agent, so a check that runs elsewhere is the backstop.
+Agents never bypass the git hooks (`--no-verify`, `HUSKY=0`, changing `core.hooksPath`). A bypass is the owner's, run in their own terminal. The guard that blocks agent bypasses is best effort: it reads substitutions, `eval`, pipes and heredocs into a shell and `NODE_OPTIONS` preloads, but a script file or variable indirection can still slip past it. The git hooks run on the same machine as the agent, so a check that runs elsewhere is the backstop.
 
 ## CI
 

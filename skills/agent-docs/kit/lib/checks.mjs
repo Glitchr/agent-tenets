@@ -94,6 +94,11 @@ function k5(ctx, hub, dirFiles, codeText) {
 function k6(ctx, hub, dirFiles) {
   const { config } = ctx;
   const out = [];
+  // 2.3.1: with no sections named, K6 and the commit-msg hook see no hub law line, so say so.
+  if (!config.lawSections.some((s) => s.trim() !== '')) {
+    out.push(f('K6', 'warn', 'lawSections is empty, so no rule in AGENTS.md is checked for length and links or protected by the commit-msg hook',
+      'set `lawSections` in `.agents/kit/config.json` to the headings of the hub\'s rule sections'));
+  }
   for (const name of emptyLawSections({ hubText: withoutBlock(hub ?? ''), config })) {
     out.push(f('K6', 'warn', `the "${name}" section of AGENTS.md has no top-level "- " bullets, so none of its rules are checked or protected`,
       'write each rule as a top-level `- ` bullet (not `*` or `+`)'));

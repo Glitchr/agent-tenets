@@ -94,6 +94,19 @@ const deny = [
   'export NODE_OPTIONS=--import=./x.mjs node -v',
   'declare -x NODE_OPTIONS=--import=./x.mjs',
   'git commit $(git rev-parse ~-) -m x',
+  // 2.3.1: a later -c or --config-env pair must not clear an earlier reason.
+  'git -c core.hooksPath=/dev/null -c alias.st=status commit -m x',
+  'git --config-env=core.hooksPath=HP -c alias.st=status commit -m x',
+  // 2.3.1: --no-verify skips hooks on merge, am and rebase too.
+  'git merge --no-verify feature',
+  'git merge --no-ve feature',
+  'git am --no-verify fix.patch',
+  'git rebase --no-verify main',
+  // 2.3.1: a heredoc body is a command when a shell reads it.
+  "bash <<'EOF'\nHUSKY=0 git commit -m x\nEOF",
+  'sh -s <<EOF\ngit commit --no-verify -m x\nEOF',
+  "cat <<'EOF' | bash\nHUSKY=0 git push\nEOF",
+  'cat <<EOF\n$(HUSKY=0 git commit -m x)\nEOF',
 ];
 const allow = [
   'grep -rn AGENT_DOCS_TEST_THROW kit/',
@@ -129,6 +142,11 @@ const allow = [
   'eval "$(ssh-agent -s)"',
   'NODE_OPTIONS=--max-old-space-size=4096 git push',
   "NODE_OPTIONS='--import tsx' node script.ts",
+  // 2.3.1: a heredoc body fed to a program that is not a shell is data.
+  "python - <<'EOF'\nrules = \"\"\"\n- Agents never bypass the git hooks (`--no-verify`, `HUSKY=0`, `core.hooksPath`); a bypass is run by the owner\n\"\"\"\nEOF",
+  "cat > notes.md <<'EOF'\nrun HUSKY=0 git commit only in your own terminal\nEOF",
+  "node - <<EOF && git status\nconsole.log('git commit --no-verify is banned')\nEOF",
+  'git merge -n feature',
 ];
 
 for (const c of deny) test(`denies: ${c}`, () => assert.match(bypassReason(c, ctx) ?? '', /terminal/));

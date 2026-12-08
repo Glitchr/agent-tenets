@@ -142,11 +142,12 @@ run against the tool. "Documented" means the vendor's docs say so and nobody her
 
 Nothing here was measured on Cursor or Copilot. What follows is what their docs said on 2026-12-08.
 
-- **Cursor** reads `AGENTS.md` at the root and in subdirectories, and combines a nested file with its
-  parents ([rules docs](https://docs.grok.com/build/agents-window/rules); cursor.com now redirects its
-  docs to Grok Build pages at docs.grok.com). It reads `CLAUDE.md` the same way
-  ([help](https://docs.grok.com/build/agents-window/help/customization/rules)), so K2 changes nothing
-  for it. Its Terminal UI loads every `.claude/rules/*.md` in full each session, which includes the
+- **Cursor**'s rules-docs URL (`cursor.com/docs/context/rules`) now answers with a permanent redirect
+  (HTTP 308) to xAI's Grok Build docs, so the only current docs describe Grok Build, not a product named
+  Cursor. Per those pages, it reads `AGENTS.md` at the root and in subdirectories and combines a nested
+  file with its parents ([rules](https://docs.grok.com/build/agents-window/rules)), and it reads
+  `CLAUDE.md` the same way ([help](https://docs.grok.com/build/agents-window/help/customization/rules)),
+  so K2 changes nothing for it. Its Terminal UI loads every `.claude/rules/*.md` in full each session, which includes the
   kit's directory adapters and `.claude/rules/claude.md` with your Claude-only notes; its docs don't
   say whether it honors their `paths:` scoping or `@` imports.
 - **Copilot**'s coding agent reads `AGENTS.md`, nested ones included
