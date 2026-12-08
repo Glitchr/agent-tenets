@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { runEntry } from './lib/entry.mjs';
 import { ConfigError, SyncError } from './lib/errors.mjs';
 
@@ -13,13 +14,17 @@ const VERSION = readFileSync(new URL('./VERSION', import.meta.url), 'utf8').trim
 const HUB = '# Hub\n';
 const CFG = '{"tools":["claude"],"profile":"standard"}\n';
 
+// Fault injection is a preload that only tests pass (testfault.mjs never ships): no env switch reaches it.
+const FAULT = { fault: true };
+const nodeArgs = (env) => (env.fault ? ['--import', pathToFileURL(join(import.meta.dirname, 'testfault.mjs')).href] : []);
+
 function cli(root, args, env = {}) {
-  const r = spawnSync(process.execPath, [join(root, '.agents/kit/agent-docs.mjs'), ...args],
+  const r = spawnSync(process.execPath, [...nodeArgs(env), join(root, '.agents/kit/agent-docs.mjs'), ...args],
     { cwd: root, encoding: 'utf8', windowsHide: true, env: { ...process.env, ...env } });
   return { code: r.status, out: r.stdout, err: r.stderr };
 }
 function guardRun(root, payload, env = {}) {
-  const r = spawnSync(process.execPath, [join(root, '.agents/kit/guard.mjs')],
+  const r = spawnSync(process.execPath, [...nodeArgs(env), join(root, '.agents/kit/guard.mjs')],
     { cwd: root, input: payload, encoding: 'utf8', windowsHide: true, env: { ...process.env, ...env } });
   return { code: r.status, out: r.stdout, err: r.stderr };
 }
@@ -75,8 +80,8 @@ test('runEntry: fn return value becomes the exit code; a throwing fallback is sw
   assert.equal(capture('x', () => { throw new Error('a'); }, { mode: 'guard', fallback: () => { throw new Error('b'); } }).code, 0);
 });
 
-test('check --hook with AGENT_DOCS_TEST_THROW: exit 0 and the version-stamped stderr line', () => {
-  const r = cli(repo(), ['check', '--hook'], { AGENT_DOCS_TEST_THROW: '1' });
+test('check --hook with an injected fault: exit 0 and the version-stamped stderr line', () => {
+  const r = cli(repo(), ['check', '--hook'], FAULT);
   assert.equal(r.code, 0);
   assert.match(r.err, new RegExp(`^agent-docs ${VERSION.replace(/\./g, '\\.')}: internal error, check skipped:`));
   assert.equal(r.err.trim().split('\n').length, 1);
@@ -85,14 +90,14 @@ test('check --hook with AGENT_DOCS_TEST_THROW: exit 0 and the version-stamped st
 test('hook step is the command name for commit-msg, stale and sync', () => {
   const root = repo();
   for (const args of [['commit-msg', 'MSG', '--hook'], ['stale', '--hook'], ['sync', '--hook']]) {
-    const r = cli(root, args, { AGENT_DOCS_TEST_THROW: '1' });
+    const r = cli(root, args, FAULT);
     assert.equal(r.code, 0);
     assert.match(r.err, new RegExp(`internal error, ${args[0]} skipped:`));
   }
 });
 
-test('check without --hook with AGENT_DOCS_TEST_THROW exits 1', () => {
-  assert.equal(cli(repo(), ['check'], { AGENT_DOCS_TEST_THROW: '1' }).code, 1);
+test('check without --hook with an injected fault exits 1', () => {
+  assert.equal(cli(repo(), ['check'], FAULT).code, 1);
 });
 
 test('invalid config.json: check --hook exits 1 with the ConfigError fix text', () => {
@@ -104,7 +109,7 @@ test('invalid config.json: check --hook exits 1 with the ConfigError fix text', 
 
 test('version-notice prints nothing and exits 0 on an injected error and a bad config', () => {
   const root = repo({ '.agents/kit/config.json': '{not json' });
-  for (const env of [{ AGENT_DOCS_TEST_THROW: '1' }, {}]) {
+  for (const env of [FAULT, {}]) {
     const r = cli(root, ['version-notice'], env);
     assert.equal(r.code, 0);
     assert.equal(r.out, '');
@@ -112,14 +117,22 @@ test('version-notice prints nothing and exits 0 on an injected error and a bad c
   }
 });
 
+test('AGENT_DOCS_TEST_THROW in the environment injects nothing', () => {
+  const root = repo();
+  const plain = cli(root, ['check', '--hook']);
+  const withEnv = cli(root, ['check', '--hook'], { AGENT_DOCS_TEST_THROW: '1' });
+  assert.deepEqual(withEnv, plain);
+  assert.doesNotMatch(withEnv.err, /internal error|injected/);
+});
+
 const WRITE = (path) => JSON.stringify({ tool_name: 'Write', tool_input: { file_path: path, content: 'x' }, cwd: '.' });
 
 test('guard fails open for both callers on an injected error', () => {
   const root = repo();
-  const claude = guardRun(root, WRITE(join(root, 'CLAUDE.md')).replace('"cwd"', '"hook_event_name":"PreToolUse","cwd"'), { AGENT_DOCS_TEST_THROW: '1' });
+  const claude = guardRun(root, WRITE(join(root, 'CLAUDE.md')).replace('"cwd"', '"hook_event_name":"PreToolUse","cwd"'), FAULT);
   assert.equal(claude.code, 0);
   assert.equal(claude.out, '');
-  const agy = guardRun(root, 'not json', { AGENT_DOCS_TEST_THROW: '1' });
+  const agy = guardRun(root, 'not json', FAULT);
   assert.equal(agy.code, 0);
   assert.equal(agy.out, '{"decision":"allow"}');
 });

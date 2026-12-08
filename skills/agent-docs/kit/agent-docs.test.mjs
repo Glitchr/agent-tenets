@@ -382,6 +382,15 @@ test('version-notice: compares as numbers, not strings', () => {
   assert.match(JSON.parse(notice(root, fakeHome('2.10.0')).out).systemMessage, /2\.10\.0/);
 });
 
+test('version-notice: a newer skill installed as a Claude Code plugin counts too', () => {
+  const root = makeRepo({ 'AGENTS.md': HUB, '.agents/kit/VERSION': '2.0.0\n' }, { kit: true });
+  const home = fakeHome(null);
+  const kit = join(home, '.claude/plugins/cache/agent-tenets/agent-tenets/0.2.0/skills/agent-docs/kit');
+  mkdirSync(kit, { recursive: true });
+  writeFileSync(join(kit, 'VERSION'), '2.2.0\n');
+  assert.match(JSON.parse(notice(root, home).out).systemMessage, /2\.2\.0/);
+});
+
 test('version-notice: equal, older or malformed versions print nothing', () => {
   const root = makeRepo({ 'AGENTS.md': HUB, '.agents/kit/VERSION': '2.0.0\n' }, { kit: true });
   for (const v of ['2.0.0', '1.9.9', 'banana', null]) {

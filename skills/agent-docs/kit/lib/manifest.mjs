@@ -6,7 +6,7 @@ import { normalizeEol } from './text.mjs';
 
 const TOP_LEVEL_EXCLUDED = new Set(['manifests', 'MIGRATIONS.md']);
 
-/** Every file under kitDir except tests, testkit.mjs, manifests/ and MIGRATIONS.md; '/'-separated, sorted. */
+/** Every file under kitDir except tests, testkit.mjs, testfault.mjs, manifests/ and MIGRATIONS.md; '/'-separated, sorted. */
 export function shippedFiles(kitDir) {
   const out = [];
   const walk = (rel) => {
@@ -14,7 +14,7 @@ export function shippedFiles(kitDir) {
       const p = rel ? `${rel}/${e.name}` : e.name;
       if (!rel && TOP_LEVEL_EXCLUDED.has(e.name)) continue;
       if (e.isDirectory()) walk(p);
-      else if (!e.name.endsWith('.test.mjs') && e.name !== 'testkit.mjs') out.push(p);
+      else if (!e.name.endsWith('.test.mjs') && e.name !== 'testkit.mjs' && e.name !== 'testfault.mjs') out.push(p);
     }
   };
   walk('');

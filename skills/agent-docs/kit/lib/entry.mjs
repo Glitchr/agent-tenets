@@ -11,11 +11,11 @@ const defaultIo = {
  *   cli / hook: ConfigError and SyncError are repo findings: their fix text, exit 1. Any other error:
  *               cli prints the message and exits 1; hook prints one stderr line and exits 0.
  *   guard / silent: every error (those two included) runs `fallback` and exits 0, printing nothing else.
- * `AGENT_DOCS_TEST_THROW=1` injects an error inside `fn`; it is read only here.
+ * Tests inject an error inside `fn` with the testfault.mjs preload; no environment variable can.
  */
 export function runEntry(step, fn, { mode, version, fallback, io = defaultIo }) {
   try {
-    if (process.env.AGENT_DOCS_TEST_THROW === '1') throw new Error('injected by AGENT_DOCS_TEST_THROW');
+    if (globalThis[Symbol.for('agent-docs.inject-fault')]) throw new Error('injected by testfault.mjs');
     const code = fn();
     process.exitCode = typeof code === 'number' ? code : 0;
   } catch (e) {

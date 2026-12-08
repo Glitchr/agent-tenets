@@ -58,10 +58,22 @@ function targetRel(root, call, cwd) {
   return canonRel(rel.split(sep).join('/'));
 }
 
-// A malformed config.json keeps G1 and G4 running on DEFAULT_CONFIG (ruling: they need no repo config);
-// only G2/G3, which read budgets and ownership from it, are skipped.
+// A malformed config.json keeps G1, G3 and G4 running on DEFAULT_CONFIG (2.0.3: an agent that breaks the
+// config must not switch ownership off); only G2, which reads the repo's budgets, is skipped.
 function loadConfig(root) {
   try { return { config: parseConfig(readText(root, CONFIG)), ok: true }; } catch { return { config: DEFAULT_CONFIG, ok: false }; }
+}
+
+const sameRel = (a, b) => (FOLD_CASE ? a.toLowerCase() === b.toLowerCase() : a === b);
+
+/** Deny text for a write under `.agents/kit/` other than config.json: the installer and `sync` own that code. */
+function kitCode(rel) {
+  const lower = FOLD_CASE ? rel.toLowerCase() : rel;
+  if (lower.startsWith('.husky/_/')) {
+    return `Blocked: \`${rel}\` is husky's generated runtime; every git hook runs through it. \`npx husky\` regenerates it.`;
+  }
+  if (!lower.startsWith('.agents/kit/') || sameRel(rel, CONFIG)) return null;
+  return `Blocked: \`${rel}\` is kit code, written only by the installer and \`sync\`. To change the kit, change the agent-docs skill and run \`node <skill>/scripts/install-kit.mjs\`; settings go in \`${CONFIG}\`.`;
 }
 
 function g1(rel, config) {
@@ -131,11 +143,18 @@ export function decide(call, root, cwd) {
   if (rel === null) return null;
   const denied = g1(rel, config);
   if (denied) return denied;
-  if (!ok) return null;
+  const kitFile = kitCode(rel);
+  if (kitFile) return kitFile;
   const before = readText(root, rel);
   const after = resultOf(call, before);
   if (after === null) return null;
-  return g3(root, call, rel, config, before, after) ?? g2(root, rel, config, before, after);
+  if (sameRel(rel, CONFIG)) {
+    try { parseConfig(after); } catch {
+      return `Blocked: \`${CONFIG}\` would no longer parse, and the kit would fall back to its defaults; keep it valid JSON.`;
+    }
+    return null;
+  }
+  return g3(root, call, rel, config, before, after) ?? (ok ? g2(root, rel, config, before, after) : null);
 }
 
 /** The caller of a raw payload, for the fail-open answer; unknown callers get agy's form (Claude ignores it, F35). */

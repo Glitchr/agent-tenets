@@ -67,6 +67,26 @@ const deny = [
   "$x = [Environment]::SetEnvironmentVariable('HUSKY','0')",
   'Set-Item Env:\\HUSKY 0',
   'New-Item -Path Env: -Name HUSKY -Value 0',
+  // 2.0.3: substitutions, eval and pipes into a shell hide the command from a plain tokenizer.
+  'git commit $(echo --no-verify) -m x',
+  "git push $(printf -- '--no-verify')",
+  'git commit "$(echo --no-verify)" -m x',
+  'git push "`echo --no-verify`"',
+  'git commit `echo --no-verify` -m x',
+  'HUSKY=$(echo 0) git push',
+  'echo $(git commit --no-verify -m x)',
+  'eval "git commit --no-verify -m x"',
+  "iex 'git push --no-verify'",
+  "Invoke-Expression 'git commit --no-verify -m x'",
+  'echo "git commit --no-verify -m x" | sh',
+  "'git push --no-verify' | iex",
+  'echo git push --no-verify | bash',
+  'NODE_OPTIONS=--import=./x.mjs git commit -m x',
+  'NODE_OPTIONS="-r ./x.cjs" git push',
+  "$env:NODE_OPTIONS='--require ./x.cjs'; git push",
+  'export NODE_OPTIONS="--import ./x.mjs"',
+  "[Environment]::SetEnvironmentVariable('NODE_OPTIONS','--import ./x.mjs')",
+  'cross-env NODE_OPTIONS=--loader=./x.mjs git commit -m x',
 ];
 const allow = [
   'grep -rn AGENT_DOCS_TEST_THROW kit/',
@@ -91,6 +111,17 @@ const allow = [
   'grep -rn SetEnvironmentVariable src/',
   'git config alias.lg "log -n 5"',
   'grep -rn "HUSKY=0" docs/ | head',
+  // 2.0.3: substitutions the guard can read stay allowed.
+  "git commit -m \"$(cat <<'EOF'\nfix: x\n\nbody with --no-verify\nEOF\n)\"",
+  'git push origin "$(git branch --show-current)"',
+  'git push -u origin $(git rev-parse --abbrev-ref HEAD)',
+  'echo $(date) && git push',
+  'git log $(git merge-base HEAD main)..HEAD',
+  'cat setup.sh | sh',
+  "Write-Output 'hello' | iex",
+  'eval "$(ssh-agent -s)"',
+  'NODE_OPTIONS=--max-old-space-size=4096 git push',
+  "NODE_OPTIONS='--import tsx' node script.ts",
 ];
 
 for (const c of deny) test(`denies: ${c}`, () => assert.match(bypassReason(c, ctx) ?? '', /terminal/));

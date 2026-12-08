@@ -60,6 +60,16 @@ test('generated files: whole text when marked, null when hand-written', () => {
   assert.equal(ownedView('docs/agents/maintaining-agent-docs.md', `${GENERATED}\n# x\n`, cfg, ctx), `${GENERATED}\n# x\n`);
 });
 
+test('git hooks: a line that can end the hook before the marked line is owned too', () => {
+  const plain = '#!/bin/sh\nnpm test\nfoo # agent-docs\n';
+  for (const stop of ['exit 0', '  exit', 'return 0', 'exec true', '[ -n "$CI" ] && exit 0']) {
+    const t = plain.replace('npm test', `npm test\n${stop}`);
+    assert.notEqual(ownedView('.husky/pre-commit', t, cfg, ctx), ownedView('.husky/pre-commit', plain, cfg, ctx), stop);
+  }
+  assert.equal(ownedView('.husky/pre-commit', `${plain}exit 0\n`, cfg, ctx), 'foo # agent-docs', 'after the marked line');
+  assert.equal(ownedView('.husky/pre-commit', plain.replace('npm test', '# exit early? no'), cfg, ctx), 'foo # agent-docs');
+});
+
 test('git hooks: marked lines only; husky empties .githooks and .gitattributes', () => {
   const t = '#!/bin/sh\nnpm test\nfoo # agent-docs\nbar\n';
   assert.equal(ownedView('.husky/pre-push', t, cfg, ctx), 'foo # agent-docs');

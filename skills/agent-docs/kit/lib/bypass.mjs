@@ -5,6 +5,13 @@
 const SEPARATORS = new Set([';', '&', '|', '\n', '(', ')', '{', '}']);
 const SHELLS = new Set(['bash', 'sh', 'zsh', 'dash', 'pwsh', 'powershell', 'cmd']);
 const SHELL_FLAG = /^(-[a-z]*c|-command|\/c)$/i;
+const EVALS = new Set(['eval', 'iex', 'invoke-expression']);
+// A word holds a substitution as MARK + its index in `subs` + MARK; the substitution's text is analyzed on its own.
+const MARK = String.fromCharCode(1);
+const SUB = new RegExp(`${MARK}([0-9]+)${MARK}`, 'g');
+const hasSub = (t) => t.includes(MARK);
+// Substitutions whose output can't carry a flag: git refuses ref names that start with "-".
+const SAFE_SUB = /^\s*git\s+(rev-parse|symbolic-ref|merge-base|branch\s+--show-current)\b[^`$|;&<>]*$/;
 const WRAPPERS = new Set(['env', 'export', 'sudo', 'nohup', 'command', 'exec', 'xargs', 'set', 'time', 'nice', 'builtin']);
 const GIT_CONFIG_ENV = /^GIT_CONFIG_(PARAMETERS|COUNT|KEY_\w+|VALUE_\w+)$/i;
 const VALUE_SHORT = new Set(['m', 'F', 'C', 'c', 't']); // take the rest of the token, or the next token
@@ -13,21 +20,62 @@ const VALUE_LONG = new Set(['--message', '--file']);
 const READ_FLAGS = new Set(['--get', '--get-all', '--get-regexp', '--list', '-l', '--show-origin']);
 const UNSET_FLAGS = new Set(['--unset', '--unset-all', '--remove-section', 'unset']);
 
-/** Split into statements of unquoted words. */
-function tokenize(cmd) {
+/** The index just past the `)` that closes the `(` at `open`, skipping quoted text. */
+function closeParen(cmd, open) {
+  let depth = 0;
+  for (let i = open; i < cmd.length; i++) {
+    const ch = cmd[i];
+    if (ch === "'" || ch === '"') {
+      const end = cmd.indexOf(ch, i + 1);
+      if (end === -1) return cmd.length;
+      i = end;
+    } else if (ch === '(') depth++;
+    else if (ch === ')' && --depth === 0) return i + 1;
+  }
+  return cmd.length;
+}
+
+/**
+ * Split into statements of unquoted words. A `$(...)`, or a backtick pair inside double quotes, becomes a
+ * marker in its word and its text goes to `subs`. A statement read after a single `|` gets `piped = true`.
+ */
+function tokenize(cmd, subs = []) {
   const statements = [];
   let words = [];
   let word = null;
+  let piped = false;
   const endWord = () => { if (word !== null) { words.push(word); word = null; } };
-  const endStatement = () => { endWord(); if (words.length) statements.push(words); words = []; };
+  const endStatement = (nextPiped = false) => {
+    endWord();
+    if (words.length) { words.piped = piped; statements.push(words); }
+    words = [];
+    piped = nextPiped;
+  };
+  const substitute = (text) => { subs.push(text); return `${MARK}${subs.length - 1}${MARK}`; };
   for (let i = 0; i < cmd.length; i++) {
     const ch = cmd[i];
-    if (ch === "'") {
+    if (ch === '$' && cmd[i + 1] === '(') {
+      const end = closeParen(cmd, i + 1);
+      word = (word ?? '') + substitute(cmd.slice(i + 2, end - 1));
+      i = end - 1;
+    } else if (ch === "'") {
       word ??= '';
       for (i++; i < cmd.length && cmd[i] !== "'"; i++) word += cmd[i];
     } else if (ch === '"') {
       word ??= '';
       for (i++; i < cmd.length && cmd[i] !== '"'; i++) {
+        if (cmd[i] === '$' && cmd[i + 1] === '(') {
+          const end = closeParen(cmd, i + 1);
+          word += substitute(cmd.slice(i + 2, end - 1));
+          i = end - 1;
+          continue;
+        }
+        const tick = cmd[i] === '`' ? cmd.indexOf('`', i + 1) : -1;
+        if (tick !== -1 && tick < cmd.indexOf('"', i + 1)) {
+          word += substitute(cmd.slice(i + 1, tick));
+          i = tick;
+          continue;
+        }
         if ((cmd[i] === '\\' || cmd[i] === '`') && (cmd[i + 1] === '"' || (cmd[i] === '\\' && cmd[i + 1] === '\\'))) i++;
         word += cmd[i];
       }
@@ -37,6 +85,8 @@ function tokenize(cmd) {
       // PowerShell/cmd escape, bash substitution or ANSI-C quote: dropping it leaves the word the shell sees
     } else if (ch === '\\' && i + 1 < cmd.length) {
       word = (word ?? '') + cmd[++i]; // unquoted \X is the literal X
+    } else if (ch === '|') {
+      if (cmd[i + 1] === '|') { i++; endStatement(); } else endStatement(true);
     } else if (SEPARATORS.has(ch)) {
       endStatement();
     } else if (ch === ' ' || ch === '\t' || ch === '\r') {
@@ -133,7 +183,14 @@ function leadingAssignments(tokens) {
   return out;
 }
 
+const LOADER = /(^|\s)(--import|--require|-r|--loader|--experimental-loader)(=|\s|$)/;
+const nodeOptionsLoads = (name, value) => /^NODE_OPTIONS$/i.test(name) && LOADER.test(value);
+const NODE_OPTIONS_WHY = 'NODE_OPTIONS with --import, --require or --loader runs code inside the git hooks, which can skip them.';
+
 const envReason = (name, value) => {
+  if (/^(HUSKY|AGENT_DOCS_TEST_THROW)$/i.test(name) && hasSub(value)) {
+    return `a command substitution sets ${name}, which can turn the git hooks off.`;
+  }
   if (/^HUSKY$/i.test(name) && value === '0') return 'HUSKY=0 turns the git hooks off.';
   // the kit's test-only switch makes every entry script fail open, which skips the hooks the same way
   if (/^AGENT_DOCS_TEST_THROW$/i.test(name) && value === '1') return 'AGENT_DOCS_TEST_THROW=1 makes the kit checks fail open, which skips the git hooks.';
@@ -162,7 +219,13 @@ function gitGlobals(tokens, start, hooksPath) {
   return { sub: i, why };
 }
 
-function analyze(tokens, hooksPath) {
+function analyze(tokens, hooksPath, subs) {
+  // A NODE_OPTIONS preload runs code inside the kit's hooks. Allowed for one non-git command (`--import tsx`).
+  const persists = /^(export|set|setx|set-item|si|new-item|set-content)$/i.test(tokens[0] ?? '') || /^\$env:/i.test(tokens[0] ?? '');
+  const runsGit = tokens.some(isGit);
+  for (const [name, value] of leadingAssignments(tokens)) {
+    if (nodeOptionsLoads(name, value) && (persists || runsGit)) return NODE_OPTIONS_WHY;
+  }
   for (const [name, value] of leadingAssignments(tokens)) {
     const why = envReason(name, value);
     if (why) return why;
@@ -177,11 +240,15 @@ function analyze(tokens, hooksPath) {
     // A launcher (cross-env, timeout 5 env, ...) can put the assignment anywhere before git.
     for (const t of [...tokens.slice(0, g), ...args]) {
       const m = /^(?:\$env:)?([A-Za-z_]\w*)=(.*)$/.exec(t);
+      if (m && nodeOptionsLoads(m[1], m[2])) return NODE_OPTIONS_WHY;
       const why = m && envReason(m[1], m[2]);
       if (why) return why;
     }
     if (sub === 'commit' || sub === 'push') {
       for (const t of args) {
+        for (const [, n] of t.matchAll(SUB)) {
+          if (!SAFE_SUB.test(subs[n])) return `a command substitution in git ${sub}'s arguments hides them from the guard.`;
+        }
         if (isNoVerifyLong(t)) return '--no-verify skips the git hooks.';
         if (sub === 'commit' && /^-[A-Za-z]*n/.test(t) && !t.startsWith('--')) return '-n (--no-verify) skips the git hooks.';
       }
@@ -191,6 +258,13 @@ function analyze(tokens, hooksPath) {
       const alias = aliasBypass(args, hooksPath);
       if (alias) return alias;
     }
+  }
+  // eval/iex run their arguments as a command; markers go back to `$(...)` so the inner pass sees them.
+  const ev = tokens.findIndex((t) => EVALS.has(baseName(t)));
+  if (ev !== -1 && tokens[ev + 1]) {
+    const inner = tokens.slice(ev + 1).join(' ').replace(SUB, (_, n) => `$(${subs[n]})`);
+    const why = findBypass(inner, hooksPath);
+    if (why) return why;
   }
   // A nested shell (`bash -c '...'`, `pwsh -Command ...`) anywhere in the statement, behind any wrapper.
   const sh = tokens.findIndex((t) => SHELLS.has(baseName(t)));
@@ -206,11 +280,26 @@ const SET_ENV_CALL = /\[(?:System\.)?Environment\]::SetEnvironmentVariable\(\s*[
 
 function findBypass(command, hooksPath) {
   for (const m of command.matchAll(SET_ENV_CALL)) {
+    if (nodeOptionsLoads(m[1], m[2])) return NODE_OPTIONS_WHY;
     const why = envReason(m[1], m[2].trim());
     if (why) return why;
   }
-  for (const tokens of tokenize(command)) {
-    const why = analyze(tokens, hooksPath);
+  const subs = [];
+  const statements = tokenize(command, subs);
+  for (const [k, tokens] of statements.entries()) {
+    const why = analyze(tokens, hooksPath, subs);
+    if (why) return why;
+    // `... | sh` or `... | iex` runs what the earlier statements print: read each of their words as a command.
+    const head = baseName(tokens[0]);
+    if (tokens.piped && (EVALS.has(head) || (SHELLS.has(head) && !tokens.some((t) => SHELL_FLAG.test(t))))) {
+      for (const word of statements.slice(0, k).flat()) {
+        const inner = findBypass(word, hooksPath);
+        if (inner) return inner;
+      }
+    }
+  }
+  for (const text of subs) {
+    const why = findBypass(text, hooksPath);
     if (why) return why;
   }
   return null;

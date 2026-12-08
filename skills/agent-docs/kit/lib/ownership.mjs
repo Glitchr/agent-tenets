@@ -93,6 +93,22 @@ function settingsView(text, config) {
 
 const markedLines = (text) => normalizeEol(text).split('\n').filter((l) => l.trimEnd().endsWith(MARK)).join('\n');
 
+// A line that can end a hook script early: `exit`, `return` or `exec` as a command, alone or after && / ||.
+const STOPS = /(^|[;&|]\s*)(exit|return|exec)\b/;
+
+/**
+ * The owned part of a hook file: its marked lines, plus every line above the first one that can end the
+ * script early (2.0.3). An `exit 0` added above the kit's line would otherwise skip it unnoticed.
+ */
+function hookView(text) {
+  const lines = normalizeEol(text).split('\n');
+  const first = lines.findIndex((l) => l.trimEnd().endsWith(MARK));
+  const stops = (first === -1 ? [] : lines.slice(0, first))
+    .filter((l) => !/^\s*#/.test(l) && STOPS.test(l.trim()))
+    .map((l) => `stop: ${l.trim()}`);
+  return [...stops, markedLines(text)].filter((s) => s !== '').join('\n');
+}
+
 function gitattributesView(text) {
   const lines = normalizeEol(text).split('\n');
   const out = [];
@@ -113,7 +129,7 @@ export function ownedPart(rel, text, config) {
   if (rel === 'AGENTS.md') return hubBlock(t);
   if (rel === HOOKS_JSON) return hooksJsonView(text);
   if (rel === SETTINGS) return settingsView(text, config);
-  if (isHookFile(rel)) return markedLines(t);
+  if (isHookFile(rel)) return hookView(t);
   if (rel === '.gitattributes') return gitattributesView(t);
   return isGenerated(t) ? normalizeEol(t) : null;
 }

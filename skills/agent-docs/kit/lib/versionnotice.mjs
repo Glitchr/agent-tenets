@@ -1,11 +1,26 @@
 // SessionStart notice: a newer skill kit is installed, or `.githooks/` exists but git does not use it.
-import { statSync, readFileSync } from 'node:fs';
+import { statSync, readFileSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { configGet } from './git.mjs';
 
 // Fixed install locations; nothing here is built from repo-controlled text.
 const SKILL_DIRS = ['.claude/skills', '.gemini/config/skills', '.agents/skills'];
+// Claude Code plugins install to <cache>/<marketplace>/<plugin>/<version>/skills/<skill>.
+const PLUGIN_CACHE = '.claude/plugins/cache';
+
+const subdirs = (dir) => {
+  try { return readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => join(dir, e.name)); } catch { return []; }
+};
+
+/** Every place under `home` where an installed agent-docs skill keeps its kit VERSION. */
+function installedVersionFiles(home) {
+  const plugins = subdirs(join(home, PLUGIN_CACHE)).flatMap(subdirs).flatMap(subdirs);
+  return [
+    ...SKILL_DIRS.map((dir) => join(home, dir, 'agent-docs/kit/VERSION')),
+    ...plugins.map((dir) => join(dir, 'skills/agent-docs/kit/VERSION')),
+  ];
+}
 
 /** `[major, minor, patch]` of an exact `x.y.z` string, else null. */
 export function semver(text) {
@@ -25,8 +40,8 @@ export function versionNotice(root, home = process.env.AGENT_DOCS_HOME || homedi
   const mine = readVersion(join(root, '.agents/kit/VERSION'));
   if (mine) {
     let best = null;
-    for (const dir of SKILL_DIRS) {
-      const v = readVersion(join(home, dir, 'agent-docs/kit/VERSION'));
+    for (const file of installedVersionFiles(home)) {
+      const v = readVersion(file);
       if (v && newer(v, best ?? mine)) best = v;
     }
     if (best) {
