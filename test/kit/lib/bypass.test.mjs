@@ -115,6 +115,9 @@ const deny = [
   '(( x = 1<<2 ))\nHUSKY=0 git commit -m x\n2',
   'git pull --no-verify',
   'git merge $(echo --no-verify) feature',
+  // 2.3.1 review 2: a wrapper flag's value is not the command, and a here-string is stdin too.
+  "sudo -u cat bash <<'EOF'\nHUSKY=0 git commit -m x\nEOF",
+  'bash <<< "HUSKY=0 git commit -m x"',
 ];
 const allow = [
   'grep -rn AGENT_DOCS_TEST_THROW kit/',
@@ -157,6 +160,7 @@ const allow = [
   'git merge -n feature',
   "git commit -F - <<'EOF'\nfix: x\n\nnever use --no-verify\nEOF",
   'git rebase -i $(git merge-base HEAD main)',
+  'grep -c banned <<< "HUSKY=0 git commit is banned"',
 ];
 
 for (const c of deny) test(`denies: ${c}`, () => assert.match(bypassReason(c, ctx) ?? '', /terminal/));

@@ -118,7 +118,9 @@ function tokenize(cmd, subs = []) {
   for (let i = 0; i < cmd.length; i++) {
     const ch = cmd[i];
     if (ch === '<' && cmd[i + 1] === '<' && cmd[i + 2] === '<') {
-      word = (word ?? '') + '<<<'; // a here-string: its word is data on this line, not a heredoc
+      // a here-string, never a heredoc: its next word is the command's stdin, read by the owner rule
+      endWord();
+      words.push('<<<');
       i += 2;
     } else if (ch === '<' && cmd[i + 1] === '<') {
       endWord();
@@ -214,6 +216,7 @@ const NO_VERIFY_SUBS = new Set(['commit', 'push', 'merge', 'am', 'rebase', 'pull
 // call git, the same gap as a script file (SECURITY.md).
 const STDIN_READERS = new Set(['cat', 'tee', 'head', 'tail', 'grep', 'wc', 'sort', 'git', 'python', 'python3', 'py',
   'node', 'deno', 'bun', 'ruby', 'perl', 'jq']);
+const STDIN_RUNNERS = new Set([...SHELLS, ...EVALS, 'source', '.']);
 /** The statement's command: its first word that is not an assignment, a wrapper or a flag. */
 const commandWord = (tokens) => tokens.find((t) => !/^(?:\$env:)?[A-Za-z_]\w*=/.test(t) && !WRAPPERS.has(baseName(t)) && !t.startsWith('-'));
 const isNoVerifyLong =(t) => t.length >= '--no-ve'.length && '--no-verify'.startsWith(t) && t.startsWith('--no-ve');
@@ -385,13 +388,23 @@ function findBypass(command, hooksPath) {
     const head = baseName(tokens[0]);
     // 2.3.1: a heredoc body is stdin. It is data only when a known reader owns it, and an unquoted body
     // still expands its substitutions. Any other owner (a shell, `source`, a misread `<<`) fails closed.
+    // A shell, eval or source anywhere in the statement runs stdin whatever word looks like the command
+    // (`sudo -u cat bash`), so it fails closed too.
+    const readsAsData = STDIN_READERS.has(baseName(commandWord(tokens) ?? ''))
+      && !tokens.some((t) => STDIN_RUNNERS.has(baseName(t)));
     for (const { body, quoted } of tokens.heredocs ?? []) {
-      if (STDIN_READERS.has(baseName(commandWord(tokens) ?? ''))) {
+      if (readsAsData) {
         if (!quoted) subs.push(...bodySubstitutions(body));
       } else {
         const inner = findBypass(body, hooksPath);
         if (inner) return inner;
       }
+    }
+    // A here-string's substitutions are already in `subs`; its text is a command unless a reader owns it.
+    for (const [idx, t] of tokens.entries()) {
+      if (t !== '<<<' || readsAsData || tokens[idx + 1] === undefined) continue;
+      const inner = findBypass(tokens[idx + 1], hooksPath);
+      if (inner) return inner;
     }
     // `... | sh` or `... | iex` runs what the earlier statements print: read each of their words, and each
     // heredoc body they print, as a command.
