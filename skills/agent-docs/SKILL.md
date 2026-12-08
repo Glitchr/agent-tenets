@@ -1,11 +1,11 @@
 ---
 name: agent-docs
 description: >-
-  Restructure or create a codebase's documentation as a navigable hub-and-spoke model: a lean
-  always-on agent-instructions hub (AGENTS.md) linking to per-subsystem deep-dive docs written from an
-  audit of the real code, plus a project-structure doc and a "keep docs current" rule, and keeps the
-  docs in shape with a checked-in kit (checks, git hooks, agent guards). Use whenever the user wants to
-  organize, restructure, consolidate, or create project/architecture/onboarding docs, e.g. "our docs
+  Restructure or create a codebase's docs as a navigable hub-and-spoke model: a lean AGENTS.md hub
+  linking to per-subsystem docs written from an audit of the real code, plus a project-structure doc
+  and a "keep docs current" rule, kept in shape by a checked-in kit (checks, git hooks, agent guards).
+  Use whenever the user wants to organize, restructure, consolidate, or create
+  project/architecture/onboarding docs, e.g. "our docs
   are outdated / a mess / spread out", "split this giant AGENTS.md / CLAUDE.md", "document how this
   codebase works", "create architecture docs", "make docs an LLM can navigate", "so I stop
   re-explaining the project every session", or "write a CLAUDE.md/AGENTS.md". Trigger even without the

@@ -7,7 +7,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "test": "node --test \"skills/**/*.test.mjs\"",
+    "test": "node --test \"skills/**/*.test.mjs\" \"test/**/*.test.mjs\"",
     "prepare": "husky",
     "release": "semantic-release"
   },
