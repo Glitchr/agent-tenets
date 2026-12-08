@@ -9,7 +9,8 @@ Antigravity load natively, plus one doc per subsystem written from the code, and
 that keeps them that way.
 
 Measured on Claude Code and Antigravity's agy CLI. Codex reads the same `AGENTS.md` natively, and the
-kit enforces its size limit too.
+kit enforces the size limit Codex's docs give, which was not measured here. Cursor and Copilot read
+`AGENTS.md` too, per their docs, without the kit's guard: see [Cursor and Copilot](#cursor-and-copilot).
 
 ## Install
 
@@ -48,8 +49,9 @@ npx skills check -g    # check for a newer version
 
 An instructions file grows by one rule per incident until nobody can tell which rules still hold,
 and every session loads all of it whether the task touches auth or billing. Past a certain size, tools
-stop reading it in full without telling you: agy cuts the file at 24,000 bytes, and Codex stops at
-32,768 bytes across the `AGENTS.md` files it concatenates. Long lines hide the size, so a 110-line
+stop reading it in full without telling you: agy cuts the file at 24,000 bytes (measured), and Codex's
+docs say it stops adding `AGENTS.md` files once their combined size reaches 32 KiB by default
+(configurable in Codex). Long lines hide the size, so a 110-line
 file can already be 24 KB.
 
 Different tools also read different files. Claude Code loads `AGENTS.md` natively, but a project
@@ -102,9 +104,9 @@ The skill writes the docs once. After that, the kit in `.agents/kit/` does the u
 | When | What runs |
 | --- | --- |
 | `pre-commit` | `check --staged`: hub budget (K1), no `CLAUDE.md` (K2), kit-owned files untouched (K3), dead links and paths (K5), law-line length (K6), every spoke linked from the hub (K8), and four more |
-| `commit-msg` | a commit that removes or rewrites a law line needs a `Rules-Changed:` trailer saying why |
+| `commit-msg` | a commit that removes or rewrites a law line needs a `Rules-Changed:` trailer saying why (`"rulesChangedTrailer": "off"` in `config.json` turns this off) |
 | `pre-push` | lists spokes whose `covers:` files changed without them |
-| each Write, Edit or shell call | the guard denies creating `CLAUDE.md`, growing the hub past budget, editing kit-owned files, and `--no-verify` or `HUSKY=0` |
+| each Write, Edit or shell call | the guard denies creating `CLAUDE.md`, growing the hub past budget, editing kit-owned files, `--no-verify` or `HUSKY=0`, and a `config.json` edit that turns `ci` off, switches `profile` to `lite` or turns `rulesChangedTrailer` off |
 
 Add a `CLAUDE.md` and the commit stops:
 
@@ -116,7 +118,50 @@ K2 error: CLAUDE.md exists; it stops Claude loading AGENTS.md → move its conte
 A clean repo prints nothing and exits 0.
 
 The `lite` profile runs the commit checks only; `full` adds the `commit-msg` and `pre-push` hooks.
-Switching later is a one-line edit to `.agents/kit/config.json`.
+Switching later is a one-line edit to `.agents/kit/config.json`; going from `full` to `lite` is the
+owner's edit, since the guard denies an agent.
+
+## Where the rules come from
+
+Some rules follow a limit a tool has; the rest are this kit's taste. "Measured" means checked in a lab
+run against the tool. "Documented" means the vendor's docs say so and nobody here measured it.
+
+| Rule | Basis | Source | Change it with |
+| --- | --- | --- | --- |
+| No `CLAUDE.md` or `CLAUDE.local.md` (K2) | measured, and documented | lab run on Claude Code 2.1.337; [Claude Code's memory docs](https://code.claude.com/docs/en/memory): "By default, Claude reads AGENTS.md only when you have no CLAUDE.md in your working directory or above it" | not configurable |
+| Hub at most 23,900 bytes after includes, warning from 22,000 (K1) | measured: agy cuts at 24,000 | lab run on agy 1.5.25; the 100-byte margin and the warning level are taste | `budget.maxBytes`, `budget.warnBytes`; only with `agy` in `tools` |
+| Each `AGENTS.md` chain under 32,768 bytes (K1) | documented, not measured | [Codex's docs](https://developers.openai.com/codex/guides/agents-md): 32 KiB by default, configurable in Codex | `budget.codexChainBytes`; only with `codex` in `tools` |
+| Hub under 200 lines (K1) | documented as advice, not a limit | Claude Code's memory docs: "target under 200 lines per CLAUDE.md file" | `budget.maxLines`; only with `claude-code` in `tools` |
+| Law lines at most 300 characters (K6) | taste | | `lawLineMaxChars` |
+| A `Rules-Changed:` trailer when a law line goes | taste | | `"rulesChangedTrailer": "off"`, or `"profile": "lite"`; the owner sets either, the guard denies an agent |
+| `covers:` frontmatter and the Domains index (K8) | taste | | `"profile": "lite"` drops K8 |
+| The guard protects the kit's own files and hooks | taste: a design choice | | not configurable |
+| Node 22 or newer | the floor CI tests (Node 22 and 24), not a measured need | | not configurable |
+
+## Cursor and Copilot
+
+Nothing here was measured on Cursor or Copilot. What follows is what their docs said on 2026-12-08.
+
+- **Cursor** reads `AGENTS.md` at the root and in subdirectories, and combines a nested file with its
+  parents ([rules docs](https://docs.grok.com/build/agents-window/rules); cursor.com now redirects its
+  docs to Grok Build pages at docs.grok.com). It reads `CLAUDE.md` the same way
+  ([help](https://docs.grok.com/build/agents-window/help/customization/rules)), so K2 changes nothing
+  for it. Its Terminal UI loads every `.claude/rules/*.md` in full each session, which includes the
+  kit's directory adapters and `.claude/rules/claude.md` with your Claude-only notes; its docs don't
+  say whether it honors their `paths:` scoping or `@` imports.
+- **Copilot**'s coding agent reads `AGENTS.md`, nested ones included
+  ([changelog](https://github.blog/changelog/2025-08-28-copilot-coding-agent-now-supports-agents-md-custom-instructions)),
+  and "the nearest `AGENTS.md` file in the directory tree will take precedence"
+  ([GitHub's docs](https://docs.github.com/copilot/how-tos/custom-instructions/adding-repository-custom-instructions-for-github-copilot)).
+  The docs don't say whether the root hub still loads under a nested file, so a directory `AGENTS.md`
+  may hide the hub's laws from Copilot. Copilot in VS Code reads a root `AGENTS.md`
+  ([VS Code docs](https://code.visualstudio.com/docs/copilot/customization/custom-instructions)).
+- Neither gets the in-loop guard. The kit wires no `.cursor/hooks.json` or `.github/hooks/`, though
+  both products now offer `preToolUse` hooks that could carry it. No budget covers a size limit of
+  theirs, since neither documents one.
+- The git hooks run for them once they are enabled in that clone (husky's install, or
+  `git config core.hooksPath .githooks`). The reminder to enable them is a Claude Code session-start
+  notice, which Cursor and Copilot users never see. CI, when it is on, runs whatever the editor.
 
 ## What it installs, and how to remove it
 
@@ -156,7 +201,7 @@ it. Your hub and spokes are plain Markdown and stay.
 
 ## Limits
 
-- Cursor and Copilot read no file the kit generates. The hub names them as unsupported.
+- Cursor and Copilot read the hub but get no guard; see [Cursor and Copilot](#cursor-and-copilot).
 - The Antigravity IDE is assumed to behave like the agy CLI; a per-contributor canary step checks it
   on each machine.
 - Claude Code launched in a subdirectory runs none of the repo's hooks, so the guard is off there.

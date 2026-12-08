@@ -83,7 +83,7 @@ skips this section, so it may name retired files and functions.>
 
 ## Hub skeleton (`AGENTS.md`)
 
-The hub is always `AGENTS.md`. Keep it to the laws and the index, under 200 lines. The small tier drops
+The hub is always `AGENTS.md`. Keep it to the laws and the index, under 200 lines when Claude Code is in `tools`. The small tier drops
 the Domains index and links the existing README and docs instead.
 
 ```markdown
@@ -92,8 +92,9 @@ the Domains index and links the existing README and docs instead.
 > Read this before writing code. It holds the rules that apply to every task; how each subsystem works
 > lives in `docs/architecture/` and is linked below. Load the doc for what you are touching.
 
-**Agent tooling:** <the step-1 answer, e.g. "Claude Code, agy CLI, Codex">. Not supported (no pointer
-files): <Cursor, Copilot, any tool the owner named that is not in `tools`>. These rules apply only through
+**Agent tooling:** <the step-1 answer, e.g. "Claude Code, agy CLI, Codex">. Reads `AGENTS.md` per
+its docs, without kit support (no guard): <Cursor, Copilot, when named>. Not supported: <any other named
+tool that is not in `tools`; omit when none>. These rules apply only through
 a repo-aware agent, not when pasted into a chat app. agy users need Node on PATH.
 
 **Directories with their own rules:** `<dir>/` (see `<dir>/AGENTS.md`). A Codex session launched at the
@@ -207,7 +208,7 @@ repo's source of truth; people and agents edit it. Step 9 sets `lawSections`, an
 
 ```json
 {
-  "kitVersion": "2.0.0",
+  "kitVersion": "2.2.0",
   "profile": "full",
   "tools": ["claude-code", "agy", "codex"],
   "budget": { "maxLines": 200, "maxBytes": 23900, "warnBytes": 22000, "codexChainBytes": 32768 },
@@ -217,12 +218,16 @@ repo's source of truth; people and agents edit it. Step 9 sets `lawSections`, an
   "staleness": "warn",
   "referenceCheck": "warn",
   "referenceAllowlist": [],
-  "ci": "none"
+  "ci": "none",
+  "rulesChangedTrailer": "required"
 }
 ```
 
-- `profile`: `lite` or `full` (step 1).
+- `profile`: `lite` or `full` (step 1). Only the owner goes from `full` to `lite`; the guard denies an
+  agent that tries.
 - `tools`: any of `claude-code`, `agy`, `codex`; it selects the budgets that apply.
+- `budget.maxLines`: the K1 line limit, applied only when `tools` includes `claude-code` (it is Claude
+  Code's size guidance); without `claude-code` it is ignored, even when set by hand.
 - `lawSections`: heading names of the hub's law sections, matched by prefix with any leading number
   removed (`"Critical rules"` matches `## 3. Critical rules`).
 - `lawLineMaxChars`: the K6 limit, counted on the normalized line with its link markdown.
@@ -231,6 +236,8 @@ repo's source of truth; people and agents edit it. Step 9 sets `lawSections`, an
 - `referenceAllowlist`: references K5 should skip.
 - `ci`: `none`, or `github` to have `sync` write `.github/workflows/agent-docs.yml`, which runs the
   checks on pull requests (step 9). Only the owner turns it off; the guard denies an agent that tries.
+- `rulesChangedTrailer`: `required`, or `off` to let a `full` repo drop law lines without a
+  `Rules-Changed:` trailer. Only the owner turns it off; the guard denies an agent that tries.
 
 ## `docs/agents/enforcement-backlog.md` (level-0 rules)
 

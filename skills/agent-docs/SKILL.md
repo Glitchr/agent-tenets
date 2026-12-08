@@ -19,8 +19,8 @@ description: >-
 Turn a project's docs into a **hub-and-spoke** system that stays accurate and is cheap for an LLM to
 navigate, then install a small kit in the repo that keeps it that way:
 
-- **The hub** is the always-loaded agent-instructions file, always `AGENTS.md`. Claude Code, Codex,
-  Antigravity and Cursor read it natively. It holds the *strict, always-applicable laws* as one-line
+- **The hub** is the always-loaded agent-instructions file, always `AGENTS.md`. Claude Code, Codex
+  and Antigravity read it natively; Cursor and Copilot do per their docs, without kit support. It holds the *strict, always-applicable laws* as one-line
   rules with links, plus a **Domains index**: a table linking each subsystem to its spoke.
 - **The spokes** are one deep-dive doc per subsystem in a docs directory (default `docs/architecture/`),
   each written **from the actual code** and noting file paths, so it is a jump-off point, not prose.
@@ -49,7 +49,9 @@ Ask the profile question with the tier's default as the recommendation (`lite` f
 standard) and let the owner override it. `lite` runs the checks K1-K4, K7, K9 and K10 from the
 `pre-commit` hook only. `full` runs K1-K10 and adds the `commit-msg` hook (a commit that removes a law line
 needs a `Rules-Changed:` trailer) and the `pre-push` hook (a spoke whose `covers:` files changed without
-it gets reported). The profile is an edit to `config.json` later, so choosing wrong is cheap.
+it gets reported). The profile is an edit to `config.json` later, so choosing wrong is cheap; going
+from `full` to `lite` is the owner's edit, since the guard denies an agent. An owner who wants `full`
+without the trailer sets `"rulesChangedTrailer": "off"` in `config.json` by hand.
 
 Steps 2 to 6 and 8 apply to the standard tier only. The small tier goes 0, 1, 7, 9, 10 (if the habit
 exists), 11, 13, 14. It skips step 12.
@@ -116,7 +118,7 @@ Use the question tool for the decisions that shape the rest. Lead each with your
 - **Verification depth**: a deep per-domain code audit (recommended) or reorganizing the existing prose
   with spot checks.
 - **Which repo-aware tools each contributor uses** (REQUIRED, asked every time, multi-select: Claude Code,
-  agy CLI, Antigravity IDE, Codex, Cursor, other). An existing `CLAUDE.md` or `AGENTS.md` shows one
+  agy CLI, Antigravity IDE, Codex, Cursor, Copilot, other). An existing `CLAUDE.md` or `AGENTS.md` shows one
   person's tool, not the team's. If the owner does not know, use the **portable default**: the Claude and
   agy adapters plus the agy and Codex budgets, which is `--tools claude-code,agy,codex`.
 - **A CI check** (default: off): a GitHub Actions workflow that runs the kit's checks on pull requests,
@@ -124,8 +126,9 @@ Use the question tool for the decisions that shape the rest. Lead each with your
   and it gates merges only once the owner makes its check required.
 
 Record the tool answer in the hub's "Agent tooling" line; it decides the budgets (step 7) and the
-`--tools` list (step 9). Cursor, Copilot and other tools get no pointer files: the line names them as
-unsupported. A person who pastes the rules into a chat app gets no tool support: say in one hub sentence
+`--tools` list (step 9). Cursor and Copilot get no pointer files and no guard: the line names them as
+reading `AGENTS.md` per their docs without kit support. Other named tools get no pointer files either,
+and the line lists them as not supported. A person who pastes the rules into a chat app gets no tool support: say in one hub sentence
 that the rules apply only through a repo-aware agent.
 
 ### 2. Enumerate the domains
@@ -196,7 +199,7 @@ first").
 
 **Budget**, measured with `wc -l` and `wc -c` on every run (the kit's check K1 measures the same):
 
-- Under 200 lines, always.
+- With Claude Code in the inventory: under 200 lines (Claude Code's own guidance).
 - With agy in the inventory: at most 23,900 bytes after expanding any `@[label](path)` includes (agy cuts
   at 24,000), with a warning at 22,000.
 - With Codex in the inventory: the hub plus the directory `AGENTS.md` files on the path to each rules
@@ -265,7 +268,8 @@ directory file exists. Never put a directory file under a vendored directory.
 
 **Upgrade mode**: rerunning the installer replaces `.agents/kit/` and keeps an existing `config.json`
 (it updates only `kitVersion`), so `--profile` is ignored there. A profile change is an edit to
-`profile` in `config.json`, then `node .agents/kit/agent-docs.mjs sync`.
+`profile` in `config.json`, then `node .agents/kit/agent-docs.mjs sync`. Going from `full` to `lite`
+is the owner's edit: the guard denies it to an agent, so tell the owner instead of making it.
 
 `sync` owns these generated parts, so never hand-edit them: `.agents/hooks.json` entries under the
 reserved `agent-docs-*` keys, `.claude/rules/<dir>.md` adapters, the kit's keys in `.claude/settings.json`
@@ -282,7 +286,7 @@ The per-tool delivery the kit generates (measured 2026-12-07 with Claude Code 2.
 | agy CLI | native `AGENTS.md` | a generated `.agents/hooks.json` entry that runs `node kit/nested-agents.mjs <dir>...`: it denies the first touch of a file under a listed directory, once per conversation, with the rules as the reason |
 | Antigravity IDE | assumed the same as agy | assumed the same; the per-contributor canary confirms it |
 | Codex | native `AGENTS.md` | native, when launched inside `<dir>` |
-| Cursor, Copilot | none: the hub's "Agent tooling" line names them as unsupported | none |
+| Cursor, Copilot | native `AGENTS.md` per their docs, not measured; no guard | Cursor: nested `AGENTS.md` per its docs, and its Terminal UI loads every `.claude/rules/*.md` whole; Copilot: the nearest `AGENTS.md` takes precedence per its docs; neither measured |
 
 Not used: the `.agents/rules` glob rules, `model_decision` rules as the only delivery, `@` imports in the
 hub, `GEMINI.md` (Gemini CLI's individual plans ended 2026-06-18), `.github/copilot-instructions.md`.
