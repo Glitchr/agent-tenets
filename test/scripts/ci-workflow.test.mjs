@@ -48,3 +48,7 @@ test('hooks fetches full history and runs both re-checks with a failing range st
   assert.doesNotMatch(block, /<\s*<\(/);
   assert.match(block, /npx --no -- commitlint --from "\$BASE" --to "\$HEAD"/);
 });
+test('hooks refuses autosquash commits after commitlint', () => {
+  const block = jobBlock(ci, 'hooks');
+  assert.match(block, /node scripts\/ci\/no-fixups\.mjs "\$BASE" "\$HEAD"/);
+});

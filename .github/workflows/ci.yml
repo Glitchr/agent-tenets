@@ -59,6 +59,7 @@ jobs:
           RANGE=$(node scripts/ci/commit-range.mjs)
           read BASE HEAD <<< "$RANGE"
           npx --no -- commitlint --from "$BASE" --to "$HEAD"
+          node scripts/ci/no-fixups.mjs "$BASE" "$HEAD"
 
   ci:
     needs: [test, hooks]
