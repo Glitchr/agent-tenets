@@ -1,9 +1,13 @@
 name: CI
 
-# main is tested by the Release workflow on every push, so CI covers pull requests only.
+# CI runs on pull requests and is the merge gate: the ruleset requires the `ci` job below. main is tested
+# by the Release workflow on every push. No push or workflow_dispatch trigger: either would post a second
+# `ci` check on the same commit.
 on:
   pull_request:
-  workflow_dispatch:
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -34,3 +38,37 @@ jobs:
 
       - run: npm ci
       - run: npm test
+
+  hooks:
+    name: hooks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: node .agents/kit/agent-docs.mjs check --staged
+      - name: commitlint over the pull request's commits
+        run: |
+          RANGE=$(node scripts/ci/commit-range.mjs)
+          read BASE HEAD <<< "$RANGE"
+          npx --no -- commitlint --from "$BASE" --to "$HEAD"
+
+  ci:
+    needs: [test, hooks]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: node scripts/ci/gate.mjs
+        env:
+          NEEDS: ${{ toJSON(needs) }}
