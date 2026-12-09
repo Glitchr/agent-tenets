@@ -75,16 +75,21 @@ export function maintainingDoc({ version, profile, ci = 'none', trailer = 'requi
 }
 
 const KIT = '.agents/kit/agent-docs.mjs';
-const wrap = (cmd) =>
-  `if [ -f ${KIT} ]; then node ${KIT} ${cmd} --hook || exit $?; ` +
+const NODE_MISSING = {
+  github: 'echo "agent-docs: node is not on PATH, so this hook\'s checks did not run; the agent-docs CI workflow re-runs them on the pull request" >&2',
+  none: 'echo "agent-docs: node is not on PATH; install Node 22+ or run git from a shell where node is on PATH" >&2; exit 1',
+};
+const wrap = (cmd, ci) =>
+  `if [ -f ${KIT} ]; then if command -v node >/dev/null 2>&1; then node ${KIT} ${cmd} --hook || exit $?; ` +
+  `else ${ci === 'github' ? NODE_MISSING.github : NODE_MISSING.none}; fi; ` +
   `elif git cat-file -e HEAD:${KIT} 2>/dev/null; then echo "agent-docs: .agents/kit is missing; restore it or ask the owner" >&2; exit 1; fi # agent-docs`;
 
 /** One marked line per git hook the profile uses. */
-export function gitHookLines(profile) {
-  const lines = { 'pre-commit': wrap('check --staged --fix') };
+export function gitHookLines(profile, ci = 'none') {
+  const lines = { 'pre-commit': wrap('check --staged --fix', ci) };
   if (profile === 'full') {
-    lines['commit-msg'] = wrap('commit-msg "$1"');
-    lines['pre-push'] = wrap('stale');
+    lines['commit-msg'] = wrap('commit-msg "$1"', ci);
+    lines['pre-push'] = wrap('stale', ci);
   }
   return lines;
 }

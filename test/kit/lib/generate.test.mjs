@@ -179,3 +179,22 @@ test('ciWorkflow: shas reach the shell through env, not inline expressions', () 
   assert.equal(runs.length, 2);
   for (const r of runs) assert.doesNotMatch(r, /\$\{\{/);
 });
+test('gitHookLines checks for node before running it', () => {
+  for (const ci of ['none', 'github']) {
+    for (const line of Object.values(gitHookLines('full', ci))) {
+      assert.ok(!line.includes('\n'));
+      assert.match(line, /^if \[ -f \.agents\/kit\/agent-docs\.mjs \]; then if command -v node >\/dev\/null 2>&1; then node /);
+      assert.ok(line.endsWith('fi # agent-docs'));
+    }
+  }
+});
+test('without ci the node-missing branch fails closed with a fix-it message', () => {
+  const line = gitHookLines('lite')['pre-commit'];
+  assert.equal(line, gitHookLines('lite', 'none')['pre-commit']);
+  assert.match(line, /node is not on PATH; install Node 22\+ or run git from a shell where node is on PATH" >&2; exit 1; fi;/);
+});
+test('with ci github the node-missing branch warns and continues', () => {
+  const line = gitHookLines('lite', 'github')['pre-commit'];
+  assert.match(line, /the agent-docs CI workflow re-runs them on the pull request" >&2; fi;/);
+  assert.doesNotMatch(line, /node is not on PATH[^;]*" >&2; exit 1/);
+});
