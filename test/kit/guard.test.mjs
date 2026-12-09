@@ -464,7 +464,7 @@ test('wholly generated files (CI workflow, adapters) get the whole-file deny tex
   const mine = makeRepo({ 'AGENTS.md': 'hub\n', [wf]: 'name: mine\n' }, { kit: true });
   for (const shape of ['claude', 'agy']) {
     const S = SHAPES[shape];
-    for (const [rel, from] of [[wf, 'timeout-minutes: 5'], ['.claude/rules/x.md', '@../../x/AGENTS.md']]) {
+    for (const [rel, from] of [[wf, 'timeout-minutes: 10'], ['.claude/rules/x.md', '@../../x/AGENTS.md']]) {
       const why = verdict(shape, run(root, S.edit(root, rel, from, `${from}\n`))) ?? '';
       assert.match(why, /whole file is generated/, rel);
       assert.doesNotMatch(why, /freely/, rel);

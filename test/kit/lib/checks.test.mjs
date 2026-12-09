@@ -268,7 +268,7 @@ test('K3: a hand-edited CI workflow, and a generated one left behind with ci off
   const on = cfgFor({ ci: 'github' });
   const root = synced({}, on);
   const wf = '.github/workflows/agent-docs.yml';
-  put(root, wf, readText(root, wf).replace('timeout-minutes: 5', 'timeout-minutes: 50'));
+  put(root, wf, readText(root, wf).replace('timeout-minutes: 10', 'timeout-minutes: 50'));
   assert.ok(run(root, on).some((x) => x.id === 'K3' && x.message.includes(wf)));
   const orphan = synced({}, on);
   const f = run(orphan, cfgFor()).find((x) => x.id === 'K3' && x.message.includes(wf));

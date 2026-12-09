@@ -152,3 +152,30 @@ test('maintainingDoc: each profile and setting renders as its golden fixture, li
     assert.equal(maintainingDoc(args), want, `${name}: rerun node test/kit/fixtures/maintaining/render.mjs --write and review the diff`);
   }
 });
+
+const STEPS = `      - run: node .agents/kit/agent-docs.mjs check --staged
+      - name: Rules-Changed trailers
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: \${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: \${{ github.event.pull_request.head.sha }}
+        run: node .agents/kit/agent-docs.mjs commit-msg --range "$BASE..$HEAD_SHA"
+      - name: Spoke staleness
+        if: github.event_name != 'workflow_dispatch'
+        env:
+          BASE: \${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+        run: node .agents/kit/agent-docs.mjs stale --base "$BASE"
+`;
+test('ciWorkflow: check, then the trailer step (PRs) and the staleness step (PRs and merge groups)', () => {
+  assert.ok(ciWorkflow().endsWith(STEPS), ciWorkflow());
+});
+test('ciWorkflow: full history and a 10-minute timeout', () => {
+  const w = ciWorkflow();
+  assert.match(w, /persist-credentials: false\n\s+fetch-depth: 0\n/);
+  assert.match(w, /timeout-minutes: 10\n/);
+});
+test('ciWorkflow: shas reach the shell through env, not inline expressions', () => {
+  const runs = [...ciWorkflow().matchAll(/^\s+run: (.+)$/gm)].map((m) => m[1]);
+  assert.equal(runs.length, 2);
+  for (const r of runs) assert.doesNotMatch(r, /\$\{\{/);
+});
