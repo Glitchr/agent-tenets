@@ -678,6 +678,14 @@ test('commit-msg --range: an invalid base config is left to check --staged', () 
   const r = range(root, `${base}..HEAD`);
   assert.equal(r.code, 0, r.all);
 });
+test('commit-msg --range: an unknown config key warns once', () => {
+  const cfg = JSON.stringify({ lawSections: ['Laws'], futureKey: 1 });
+  const root = lawRepo({ '.agents/kit/config.json': cfg }); const base = head(root);
+  for (let i = 1; i <= 5; i++) { put(root, 'AGENTS.md', `${lawHub(LAW_A, LAW_B)}\nnote ${i}\n`); commitAll(root, `edit ${i}`); }
+  const r = range(root, `${base}..HEAD`);
+  assert.equal(r.code, 0, r.all);
+  assert.equal(r.err.split('unknown config key futureKey').length - 1, 1, r.err);
+});
 test('commit-msg --range and a msgfile together is a usage error naming --range', () => {
   const root = lawRepo();
   const r = cli(root, 'commit-msg', msgFile(root, 'x\n'), '--range', 'HEAD..HEAD');
