@@ -4,7 +4,7 @@
 import { DEFAULT_CONFIG, parseConfig } from './config.mjs';
 import { ConfigError, SyncError } from './errors.mjs';
 import { directoryRules } from './discover.mjs';
-import { git, showFile, trackedFiles, treeFiles } from './git.mjs';
+import { git, isShallow, showFile, trackedFiles, treeFiles } from './git.mjs';
 import { lawLines, removedLaws, removedLawsMerge } from './laws.mjs';
 import { withoutBlock } from './checks.mjs';
 
@@ -78,6 +78,9 @@ export function removedInRange(root, range, warn) {
     if (!revExists(root, rev)) {
       throw new ConfigError(`commit-msg --range: ${rev} is not a commit in this checkout; fetch full history (actions/checkout fetch-depth: 0)`);
     }
+  }
+  if (isShallow(root)) {
+    throw new ConfigError('commit-msg --range: this checkout is a shallow clone, so the range cannot be judged; fetch full history (actions/checkout fetch-depth: 0)');
   }
   const lines = git(root, ['rev-list', '--reverse', '--topo-order', '--parents', range]).split('\n').filter(Boolean);
   const found = [];
