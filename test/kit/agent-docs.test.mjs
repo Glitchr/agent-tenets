@@ -744,3 +744,13 @@ test('commit-msg --range: a commit that renames a rules file away is reported', 
   const r = range(root, `${base}..HEAD`);
   assert.equal(r.code, 1, r.all); assert.match(r.err, /Never do C/);
 });
+test('commit-msg --range: an invalid parent config warns once', () => {
+  const root = lawRepo({ '.agents/kit/config.json': '{nope' }); const base = head(root);
+  const main = git(root, ['rev-parse', '--abbrev-ref', 'HEAD']).trim();
+  git(root, ['checkout', '-q', '-b', 'other']); put(root, '.agents/kit/config.json', CFG); put(root, 'a.txt', 'a\n'); commitAll(root, 'other');
+  git(root, ['checkout', '-q', main]); put(root, '.agents/kit/config.json', CFG); put(root, 'b.txt', 'b\n'); commitAll(root, 'main');
+  git(root, ['merge', '-q', '--no-edit', 'other']);
+  const r = range(root, `${base}..HEAD`);
+  assert.equal(r.code, 0, r.all);
+  assert.equal(r.err.split('has an invalid .agents/kit/config.json').length - 1, 1, r.err);
+});
