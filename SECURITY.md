@@ -65,6 +65,14 @@ can, for example by writing a script file and running it. New deny rules are acc
 accidents seen in real sessions ([Testing the guard](CONTRIBUTING.md#testing-the-guard)), not to chase
 deliberate evasion.
 
+The guard's config rules cover only `ci`, `profile`, `rulesChangedTrailer`, `staleness`, `referenceCheck` and `tools`,
+so an agent can still widen `referenceAllowlist` (for example `"**"`), raise a `budget` value or `lawLineMaxChars`, or add
+`vendored` entries in `config.json`. It can also create a `.husky/` directory, which changes which hook directory
+the kit owns. The check on `core.hooksPath` compares against the repo the guard is installed in, whatever
+directory the shell has changed into. Under the guard freeze these stay unfixed: owner review of `.agents/`
+changes (step 2 of [the CI gate](#the-ci-gate)) catches them, and the CI gate itself does not, because it
+judges a pull request with that pull request's own config.
+
 ## The CI gate
 
 The git hooks run on the same machine as the agent, so a check that runs elsewhere is the backstop. Set
