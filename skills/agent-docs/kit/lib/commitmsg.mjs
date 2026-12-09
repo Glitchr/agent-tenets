@@ -67,9 +67,25 @@ function judged(root, rev) {
   return config.profile !== 'lite' && config.rulesChangedTrailer !== 'off';
 }
 
+const LAW_INPUT = [/(^|\/)AGENTS\.md"?$/, /^"?\.agents\/kit\/config\.json"?$/];
+
+/**
+ * SHAs in the output of `git -c core.quotePath=false log --format=%x00%H --name-only --no-renames
+ * --diff-merges=first-parent --root` whose changed paths include a law input: any AGENTS.md or the kit config.
+ * The optional quote covers names git still quotes (such as ones with a tab); an extra match only costs time.
+ */
+export function lawInputCommits(logText) {
+  const found = new Set();
+  for (const record of logText.split('\0')) {
+    const [sha, ...paths] = record.split('\n');
+    if (/^[0-9a-f]{40}$/.test(sha) && paths.some((p) => LAW_INPUT.some((re) => re.test(p)))) found.add(sha);
+  }
+  return found;
+}
+
 /**
  * Commits in `range` ("A..B") that remove law lines relative to their parents without a `Rules-Changed:`
- * trailer. A commit is skipped only when neither it nor any parent is judged (kit absent, `lite`, or the
+ * trailer. Only commits that change a law input are examined. A commit is skipped only when neither it nor any parent is judged (kit absent, `lite`, or the
  * trailer rule off), so deleting the kit or switching it off in the removing commit does not hide a removal.
  */
 export function removedInRange(root, range, warn) {
@@ -82,10 +98,12 @@ export function removedInRange(root, range, warn) {
   if (isShallow(root)) {
     throw new ConfigError('commit-msg --range: this checkout is a shallow clone, so the range cannot be judged; fetch full history (actions/checkout fetch-depth: 0)');
   }
+  const touching = lawInputCommits(git(root, ['-c', 'core.quotePath=false', 'log', '--format=%x00%H', '--name-only', '--no-renames', '--diff-merges=first-parent', '--root', range]));
   const lines = git(root, ['rev-list', '--reverse', '--topo-order', '--parents', range]).split('\n').filter(Boolean);
   const found = [];
   for (const line of lines) {
     const [sha, ...parents] = line.split(' ');
+    if (!touching.has(sha)) continue; // its law inputs equal its first parent's, so nothing was removed
     if (![sha, ...parents].some((r) => judged(root, r))) continue;
     const short = sha.slice(0, 7);
     let own;

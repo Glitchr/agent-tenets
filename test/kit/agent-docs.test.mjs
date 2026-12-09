@@ -181,6 +181,7 @@ test('check --skill with a missing dir reports K9 and S1, with no stack trace', 
 // ---- commit-msg, stale, version-notice ----
 const LAW_A = '- Never do A, see [a](docs/a.md).';
 const LAW_B = '- Never do B, see [b](docs/b.md).';
+const LAW_C = '- Never do C, see [c](docs/c.md).';
 const lawHub = (...laws) => `# Hub\n\n## Laws\n\n${laws.join('\n')}\n`;
 const CFG = JSON.stringify({ lawSections: ['Laws'] });
 const msgFile = (root, text) => { put(root, '.git/MSG', text); return '.git/MSG'; };
@@ -650,6 +651,32 @@ test('a range end missing from a shallow clone is reported as not a commit, not 
     const s = cli(clone, 'stale', '--base', first);
     assert.equal(s.code, 1, s.all); assert.match(s.err, /is not a commit in this checkout/); assert.doesNotMatch(s.err, /shallow/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+test('commit-msg --range: a law removed with a non-ASCII directory is reported', () => {
+  const root = lawRepo({ 'docs/ñ/AGENTS.md': `# D\n\n${LAW_C}\n` }); const base = head(root);
+  git(root, ['rm', '-q', 'docs/ñ/AGENTS.md']); commitAll(root, 'drop nested');
+  const r = range(root, `${base}..HEAD`);
+  assert.equal(r.code, 1, r.all); assert.match(r.err, /Never do C/);
+});
+test('commit-msg --range: a commit that drops a lawSections entry is reported', () => {
+  const two = JSON.stringify({ lawSections: ['Laws', 'More laws'] });
+  const hub = `# Hub\n\n## Laws\n\n${LAW_A}\n\n## More laws\n\n${LAW_B}\n`;
+  const root = lawRepo({ 'AGENTS.md': hub, '.agents/kit/config.json': two }); const base = head(root);
+  put(root, '.agents/kit/config.json', CFG); commitAll(root, 'stop treating more laws as law');
+  const r = range(root, `${base}..HEAD`);
+  assert.equal(r.code, 1, r.all); assert.match(r.err, /Never do B/); assert.doesNotMatch(r.err, /Never do A/);
+});
+test('commit-msg --range: a commit that vendors a rules directory is reported', () => {
+  const root = lawRepo({ 'docs/AGENTS.md': `# D\n\n${LAW_C}\n` }); const base = head(root);
+  put(root, '.agents/kit/config.json', JSON.stringify({ lawSections: ['Laws'], vendored: ['docs/'] })); commitAll(root, 'vendor docs');
+  const r = range(root, `${base}..HEAD`);
+  assert.equal(r.code, 1, r.all); assert.match(r.err, /Never do C/);
+});
+test('commit-msg --range: an invalid base config is left to check --staged', () => {
+  const root = lawRepo({ '.agents/kit/config.json': '{nope' }); const base = head(root);
+  put(root, 'src/x', 'x\n'); commitAll(root, 'unrelated');
+  const r = range(root, `${base}..HEAD`);
+  assert.equal(r.code, 0, r.all);
 });
 test('commit-msg --range and a msgfile together is a usage error naming --range', () => {
   const root = lawRepo();
