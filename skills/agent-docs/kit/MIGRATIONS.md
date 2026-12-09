@@ -5,7 +5,8 @@ performs and reports after installing that version, or `none`.
 
 ## 2.4.2
 
-1. Tell the owner `commit-msg --range` now needs git 2.31 or later, and refuses an older git with a message naming that version.
+1. Tell the owner `commit-msg --range` needs git 2.31 or later (as 2.4.1 already did) and now refuses an older git with a message naming that version.
+2. Tell the owner to add `.claude/`, `.githooks/` and `.husky/` to the paths the CI gate's owner review covers (step 2 in `docs/agents/maintaining-agent-docs.md`).
 
 An invalid config shared by several parents in one range now warns once per distinct config text per run.
 
