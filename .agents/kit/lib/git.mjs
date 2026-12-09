@@ -23,6 +23,11 @@ export function repoRoot(dir) {
   return git(dir, ['rev-parse', '--show-toplevel']).trim();
 }
 
+/** True when the checkout is a shallow clone (its history is cut off). */
+export function isShallow(root) {
+  return git(root, ['rev-parse', '--is-shallow-repository']).trim() === 'true';
+}
+
 export function trackedFiles(root) {
   return nul(git(root, ['ls-files', '-z']));
 }
