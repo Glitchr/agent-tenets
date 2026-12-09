@@ -64,7 +64,7 @@ Agents never bypass the git hooks (`--no-verify`, `HUSKY=0`, changing `core.hook
 
 ## CI
 
-`.github/workflows/agent-docs.yml` runs `node .agents/kit/agent-docs.mjs check --staged` on pull requests and merge-queue runs. `sync` writes it because `config.json` sets `"ci": "github"`, so the whole file is generated: change `config.json` and rerun `sync` instead of editing it. Only the owner turns `ci` off; the guard denies an agent that tries.
+`.github/workflows/agent-docs.yml` runs `node .agents/kit/agent-docs.mjs check --staged` on pull requests and merge-queue runs. On a pull request it also reruns the `Rules-Changed:` trailer rule over the pull request's commits (full profile with the trailer rule on; pull requests only, not merge-queue runs), and it reports spokes that went stale against the pull request's base. `sync` writes it because `config.json` sets `"ci": "github"`, so the whole file is generated: change `config.json` and rerun `sync` instead of editing it. Only the owner turns `ci` off; the guard denies an agent that tries.
 
 It catches what the git hooks missed (a hook skipped by mistake, a contributor without Node), not a deliberate attacker: it reads the workflow and the kit from the pull request itself. Three owner steps make it a gate:
 
@@ -72,7 +72,7 @@ It catches what the git hooks missed (a hook skipped by mistake, a contributor w
 2. Review changes to `.github/workflows/agent-docs.yml` and `.agents/` as code; a CODEOWNERS entry does it.
 3. Leave its action versions to kit upgrades. A Dependabot or Renovate pull request that bumps them fails the check; list the file in Dependabot's `exclude-paths` for the github-actions ecosystem, or close those pull requests.
 
-The check does not cover the `commit-msg` trailer rule or the `pre-push` staleness report; those run only in the git hooks.
+Staleness fails the check only under `"staleness": "strict"`; otherwise it prints. `Docs-Reviewed:` trailers on the pull request's commits clear the CI report too.
 
 ## Claude launch directory
 

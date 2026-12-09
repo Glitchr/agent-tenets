@@ -68,8 +68,8 @@ In this skill, `<skill>` is the absolute path of this skill's directory (the one
 `SKILL.md`). Every command that uses `<skill>` runs with the working directory at the repo root.
 
 Commands: `sync` (write the generated files), `check [--staged] [--fix] [--hook] [--skill <skill>/kit]`,
-`commit-msg <msgfile>`, `stale [--strict]`, `version-notice`. Git hooks call them; you call `sync` and
-`check --skill`.
+`commit-msg <msgfile> | --range <A>..<B>`, `stale [--strict] [--base <ref>]`, `version-notice`. Git hooks
+call them (CI passes the range flags, the hooks do not); you call `sync` and `check --skill`.
 
 ## Process
 
