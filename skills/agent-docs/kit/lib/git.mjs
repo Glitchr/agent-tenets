@@ -28,6 +28,14 @@ export function isShallow(root) {
   return git(root, ['rev-parse', '--is-shallow-repository']).trim() === 'true';
 }
 
+/** True when `versionText` (the output of `git version`) names a git at least `[major, minor]`; unparseable text is false. */
+export function gitVersionAtLeast(versionText, [major, minor]) {
+  const m = /git version (\d+)\.(\d+)/.exec(versionText);
+  if (!m) return false;
+  const [a, b] = [Number(m[1]), Number(m[2])];
+  return a > major || (a === major && b >= minor);
+}
+
 export function trackedFiles(root) {
   return nul(git(root, ['ls-files', '-z']));
 }

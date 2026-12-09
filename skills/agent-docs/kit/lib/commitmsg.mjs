@@ -4,7 +4,7 @@
 import { DEFAULT_CONFIG, parseConfig } from './config.mjs';
 import { ConfigError, SyncError } from './errors.mjs';
 import { directoryRules } from './discover.mjs';
-import { git, isShallow, showFile, trackedFiles, treeFiles } from './git.mjs';
+import { git, gitVersionAtLeast, isShallow, showFile, trackedFiles, treeFiles } from './git.mjs';
 import { lawLines, removedLaws, removedLawsMerge } from './laws.mjs';
 import { withoutBlock } from './checks.mjs';
 
@@ -105,6 +105,10 @@ export function removedInRange(root, range, warn) {
   }
   if (isShallow(root)) {
     throw new ConfigError('commit-msg --range: this checkout is a shallow clone, so the range cannot be judged; fetch full history (actions/checkout fetch-depth: 0)');
+  }
+  const gitVersion = git(root, ['version']).trim();
+  if (!gitVersionAtLeast(gitVersion, [2, 31])) {
+    throw new ConfigError(`commit-msg --range needs git 2.31 or later (it uses git log --diff-merges); this git reports "${gitVersion}"`);
   }
   const logText = git(root, ['-c', 'core.quotePath=false', 'log', '--format=%x00%H', '--name-only', '--no-renames', '--diff-merges=first-parent', '--root', range]);
   const touching = lawInputCommits(logText);

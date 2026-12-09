@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   git, repoRoot, trackedFiles, workingFiles, treeFiles, showFile, unstagedPaths,
-  upstreamRange, rangeFiles, indexModes, setIndexMode, rangeTrailers, configGet, stagedTexts,
+  upstreamRange, rangeFiles, indexModes, setIndexMode, rangeTrailers, configGet, stagedTexts, gitVersionAtLeast,
 } from '../../../skills/agent-docs/kit/lib/git.mjs';
 import { readText, writeText, remove } from '../../../skills/agent-docs/kit/lib/fsio.mjs';
 
@@ -239,4 +239,12 @@ test('stagedTexts reads the index content of many paths in one batch; absent and
   const out = stagedTexts(root, ['a.js', 'b.js', 'big.js', 'n.bin', 'nope.js'], { maxBytes: 1000 });
   assert.deepEqual(out, ['staged a\n', 'ñ b\n', null, 'a\0b', null]);
   assert.deepEqual(stagedTexts(root, []), []);
+});
+
+test('gitVersionAtLeast parses real version strings and refuses garbage', () => {
+  assert.equal(gitVersionAtLeast('git version 2.45.2.windows.1', [2, 31]), true);
+  assert.equal(gitVersionAtLeast('git version 2.30.9', [2, 31]), false);
+  assert.equal(gitVersionAtLeast('git version 3.0.0', [2, 31]), true);
+  assert.equal(gitVersionAtLeast('git version 2.39.5 (Apple Git-154)', [2, 31]), true);
+  assert.equal(gitVersionAtLeast('garbage', [2, 31]), false);
 });
