@@ -5,6 +5,7 @@ name: CI
 # post a second `ci` check on the same commit.
 on:
   pull_request:
+# A newer push cancels a superseded run; its ci job (if: always()) then shows red on the old commit, as expected.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -56,6 +57,7 @@ jobs:
       - run: node .agents/kit/agent-docs.mjs check --staged
       - name: commitlint over the pull request's commits
         run: |
+          set -euo pipefail
           RANGE=$(node scripts/ci/commit-range.mjs)
           read BASE HEAD <<< "$RANGE"
           npx --no -- commitlint --from "$BASE" --to "$HEAD"
