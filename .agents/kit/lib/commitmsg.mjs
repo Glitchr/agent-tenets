@@ -4,7 +4,7 @@
 import { DEFAULT_CONFIG, parseConfig } from './config.mjs';
 import { ConfigError, SyncError } from './errors.mjs';
 import { directoryRules } from './discover.mjs';
-import { git, isShallow, showFile, trackedFiles, treeFiles } from './git.mjs';
+import { git, gitVersionAtLeast, isShallow, showFile, trackedFiles, treeFiles } from './git.mjs';
 import { lawLines, removedLaws, removedLawsMerge } from './laws.mjs';
 import { withoutBlock } from './checks.mjs';
 
@@ -22,13 +22,18 @@ const mergeInProgress = (root) => {
 };
 
 /** Law set of one tree, parsed with that tree's own config. Only `strict` (the index) fails closed. */
-function lawsAt(root, rev, { strict, warn, parse = parseConfig }) {
+function lawsAt(root, rev, { strict, warn, parse = parseConfig, warned = null }) {
   let config;
+  const text = showFile(root, rev, CONFIG);
   try {
-    config = parse(showFile(root, rev, CONFIG));
+    config = parse(text);
   } catch (e) {
     if (strict || !(e instanceof ConfigError)) throw e;
-    warn(`agent-docs: ${rev} has an invalid ${CONFIG} (${e.message}); judging that tree with the default config`);
+    // A range run reads the same config text through many parents; warn once per distinct text.
+    if (!warned || !warned.has(text)) {
+      warned?.add(text);
+      warn(`agent-docs: ${rev} has an invalid ${CONFIG} (${e.message}); judging that tree with the default config`);
+    }
     config = DEFAULT_CONFIG;
   }
   const files = rev === ':' ? trackedFiles(root) : treeFiles(root, rev);
@@ -106,6 +111,10 @@ export function removedInRange(root, range, warn) {
   if (isShallow(root)) {
     throw new ConfigError('commit-msg --range: this checkout is a shallow clone, so the range cannot be judged; fetch full history (actions/checkout fetch-depth: 0)');
   }
+  const gitVersion = git(root, ['version']).trim();
+  if (!gitVersionAtLeast(gitVersion, [2, 31])) {
+    throw new ConfigError(`commit-msg --range needs git 2.31 or later (it uses git log --diff-merges); this git reports "${gitVersion}"`);
+  }
   const logText = git(root, ['-c', 'core.quotePath=false', 'log', '--format=%x00%H', '--name-only', '--no-renames', '--diff-merges=first-parent', '--root', range]);
   const touching = lawInputCommits(logText);
   const logged = loggedCommits(logText);
@@ -127,6 +136,7 @@ export function removedInRange(root, range, warn) {
     if (hit.error) throw hit.error;
     return hit.config;
   };
+  const warned = new Set(); // invalid config texts already warned about
   const found = [];
   for (const line of lines) {
     const [sha, ...parents] = line.split(' ');
@@ -139,7 +149,7 @@ export function removedInRange(root, range, warn) {
       throw e;
     }
     if (parents.length === 0) continue;
-    const before = parents.map((p) => lawsAt(root, p, { strict: false, warn, parse }).laws);
+    const before = parents.map((p) => lawsAt(root, p, { strict: false, warn, parse, warned }).laws);
     const removed = parents.length === 1 ? removedLaws(before[0], own) : removedLawsMerge(before, own);
     if (removed.length === 0) continue;
     if (hasRulesChanged(git(root, ['log', '-1', '--format=%B', sha]))) continue;
