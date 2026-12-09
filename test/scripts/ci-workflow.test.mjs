@@ -52,3 +52,11 @@ test('hooks refuses autosquash commits after commitlint', () => {
   const block = jobBlock(ci, 'hooks');
   assert.match(block, /node scripts\/ci\/no-fixups\.mjs "\$BASE" "\$HEAD"/);
 });
+test('the commitlint step fails fast, and the cancelled-run red is explained above concurrency', () => {
+  const block = jobBlock(ci, 'hooks');
+  assert.match(block, /run: \|\n\s+set -euo pipefail\n\s+RANGE=/);
+  const lines = ci.split('\n');
+  const i = lines.indexOf('concurrency:');
+  assert.ok(i > 0, 'concurrency: missing');
+  assert.equal(lines[i - 1], "# A newer push cancels a superseded run; its ci job (if: always()) then shows red on the old commit, as expected.");
+});
