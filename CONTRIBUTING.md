@@ -85,7 +85,22 @@ echo '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command"
 ```
 
 The guard is best-effort against an agent working around it; the git hooks and CI are the backstop.
-`bypass.test.mjs` holds the deny and allow cases. Add both when you change the tokenizer: every new
+
+The deny rules in `bypass.mjs` and `guard.mjs` are frozen. A change to them is accepted only when it is:
+
+1. a false-positive fix (an ordinary command was denied);
+2. an accident fix, for a command form an agent produced in a real session without being asked to evade;
+3. a crash fix that keeps the guard failing open;
+4. a removal.
+
+A deny case for a deliberate evasion is out of scope: someone set on getting around the guard always
+can, and the git hooks and CI catch the result.
+
+Evidence for an accident fix goes in the commit body as the reduced command only, with paths, branch and
+repo names scrubbed. The full transcript stays in the owner's private notes under an opaque id, never in
+this repo.
+
+`bypass.test.mjs` holds the deny and allow cases. A rule that passes the freeze gets both: every new
 deny rule has an allow case that keeps a common command working.
 
 ## Evals

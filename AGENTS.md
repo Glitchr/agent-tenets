@@ -23,7 +23,7 @@ apply these rules only through a repo-aware agent. The kit and every hook need N
 - Import `test/kit/testkit.mjs` first in every test that runs git, and unset the git env in any script that creates repos ([writing tests](CONTRIBUTING.md#writing-tests)).
 - Compare paths with `realpathSync.native`, and never pass a repo-wide path list on a git command line ([writing tests](CONTRIBUTING.md#writing-tests)).
 - Never test the guard with a real damaging command; pipe a synthetic payload into it ([testing the guard](CONTRIBUTING.md#testing-the-guard)).
-- Give every new guard deny rule an allow case that keeps a common command working ([testing the guard](CONTRIBUTING.md#testing-the-guard)).
+- Add a guard deny rule only for an accident seen in a real session, with an allow case for the common command it could catch; never for a deliberate evasion ([testing the guard](CONTRIBUTING.md#testing-the-guard)).
 - Keep the `v0.0.0` tag on the remote and the breaking-to-minor rule first in `.releaserc.json` while on 0.x ([releases](CONTRIBUTING.md#releases)).
 - Write Conventional Commits in English; only `feat`, `fix`, `perf`, `revert` and breaking changes cut a release ([commits](CONTRIBUTING.md#commits)).
 - Commit or push only when the owner asks, and confirm before any destructive git or file operation ([commits](CONTRIBUTING.md#commits)).

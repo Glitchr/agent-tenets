@@ -13,11 +13,14 @@ Mandatory, on top of the reviewer's default design and plan checks. Cite file pa
 
 ## The guard and hooks fail open
 
-- `guard.mjs`, `agent-docs.mjs` and the hooks are best-effort and fail open on internal errors
-  (`kit/lib/entry.mjs`). A plan must not turn an internal error into a blocked commit, and must not add
-  an environment variable, flag or file an agent could set to switch a check off.
+- The hooks and `guard.mjs` are best-effort and fail open on internal errors (`kit/lib/entry.mjs`); the
+  CLI as CI runs it (no `--hook`) fails closed, exit 1, on purpose. A plan must not make a hook fail
+  closed or the CI path fail open, and must not add an environment variable, flag or file an agent could
+  set to switch a check off.
 - Every new deny rule in `kit/lib/bypass.mjs` needs an allow case for the common command it could catch
   (`git commit -m "$(cat <<'EOF' ...)"`, `git push origin "$(git branch --show-current)"`).
+- A plan that adds a deny case to `bypass.mjs` or `guard.mjs` without accident evidence ("Testing the
+  guard" in `CONTRIBUTING.md`) is a BLOCKER.
 
 ## Platforms and git
 
