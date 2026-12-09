@@ -3,6 +3,7 @@
 [![release](https://img.shields.io/github/v/release/Glitchr/agent-tenets)](https://github.com/Glitchr/agent-tenets/releases)
 [![tests](https://github.com/Glitchr/agent-tenets/actions/workflows/release.yml/badge.svg)](https://github.com/Glitchr/agent-tenets/actions/workflows/release.yml)
 [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![skills.sh](https://img.shields.io/badge/skills.sh-agent--docs-black)](https://skills.sh/Glitchr/agent-tenets)
 
 An Agent Skill that turns a repo's docs into a short `AGENTS.md` that Claude Code, Codex and
 Antigravity load natively, plus one doc per subsystem written from the code, and installs a kit of checks, git hooks and agent guards
