@@ -22,13 +22,18 @@ const mergeInProgress = (root) => {
 };
 
 /** Law set of one tree, parsed with that tree's own config. Only `strict` (the index) fails closed. */
-function lawsAt(root, rev, { strict, warn, parse = parseConfig }) {
+function lawsAt(root, rev, { strict, warn, parse = parseConfig, warned = null }) {
   let config;
+  const text = showFile(root, rev, CONFIG);
   try {
-    config = parse(showFile(root, rev, CONFIG));
+    config = parse(text);
   } catch (e) {
     if (strict || !(e instanceof ConfigError)) throw e;
-    warn(`agent-docs: ${rev} has an invalid ${CONFIG} (${e.message}); judging that tree with the default config`);
+    // A range run reads the same config text through many parents; warn once per distinct text.
+    if (!warned || !warned.has(text)) {
+      warned?.add(text);
+      warn(`agent-docs: ${rev} has an invalid ${CONFIG} (${e.message}); judging that tree with the default config`);
+    }
     config = DEFAULT_CONFIG;
   }
   const files = rev === ':' ? trackedFiles(root) : treeFiles(root, rev);
@@ -131,6 +136,7 @@ export function removedInRange(root, range, warn) {
     if (hit.error) throw hit.error;
     return hit.config;
   };
+  const warned = new Set(); // invalid config texts already warned about
   const found = [];
   for (const line of lines) {
     const [sha, ...parents] = line.split(' ');
@@ -143,7 +149,7 @@ export function removedInRange(root, range, warn) {
       throw e;
     }
     if (parents.length === 0) continue;
-    const before = parents.map((p) => lawsAt(root, p, { strict: false, warn, parse }).laws);
+    const before = parents.map((p) => lawsAt(root, p, { strict: false, warn, parse, warned }).laws);
     const removed = parents.length === 1 ? removedLaws(before[0], own) : removedLawsMerge(before, own);
     if (removed.length === 0) continue;
     if (hasRulesChanged(git(root, ['log', '-1', '--format=%B', sha]))) continue;
