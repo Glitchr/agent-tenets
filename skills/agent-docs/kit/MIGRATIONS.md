@@ -3,12 +3,18 @@
 One `## <version>` section per release. Each section is a numbered list of manual steps the skill
 performs and reports after installing that version, or `none`.
 
+## 2.4.2
+
+1. Tell the owner `commit-msg --range` now needs git 2.31 or later, and refuses an older git with a message naming that version.
+
+An invalid config shared by several parents in one range now warns once per distinct config text per run.
+
 ## 2.4.1
 
-1. Tell the owner `commit-msg --range` and `stale --base` now fail on a shallow clone instead of judging a partial history; if `.github/workflows/agent-docs.yml` was hand-edited, restore `fetch-depth: 0` (rerunning `sync` rewrites it).
-2. Tell the owner the range check now examines only commits that change an `AGENTS.md` or `config.json`, so large pull requests check faster; an invalid config already in the base is reported by the workflow's `check --staged` step instead.
+1. Tell the owner `commit-msg --range` and `stale --base` now fail on a shallow clone instead of judging a partial history; if `.github/workflows/agent-docs.yml` was hand-edited, restore `fetch-depth: 0`.
+2. Tell the owner the range check now examines only commits that change an `AGENTS.md` (any one) or `.agents/kit/config.json`, so large pull requests check faster; an invalid config already in the base, or a bad directory name already in the base, is reported by the workflow's `check --staged` step instead.
 
-An unknown config key now warns once per run.
+An unknown config key now warns once per distinct config text per run.
 
 ## 2.4.0
 
