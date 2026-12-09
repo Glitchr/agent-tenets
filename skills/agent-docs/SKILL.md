@@ -155,10 +155,13 @@ yourself before it goes in a doc. A confidently wrong doc is worse than none.
 
 ### 5. Write each spoke
 
-Use the spoke skeleton in [references/templates.md](references/templates.md). Keep spokes tight: a
-one-line purpose with cross-links, a file table with paths, the data flow in steps, gotchas, and a short
-"Drift fixed vs old docs" section. Give each spoke `covers:` frontmatter listing the globs it documents;
-the `pre-push` staleness report and check K8 use it. Match the project's voice.
+Use the spoke skeleton in [references/templates.md](references/templates.md) as a blueprint, not a form:
+rename, merge or drop its sections to fit the subsystem and the stack. Every spoke keeps a small core: a
+one-line purpose with cross-links, how it works (the files and the flow), and gotchas. Keep spokes tight.
+A spoke describes the code as it is now. What the old docs got wrong goes in the restructure's commit or
+pull-request description, not in a spoke, where it would read as current and go stale. Give each spoke
+`covers:` frontmatter listing the globs it documents; the `pre-push` staleness report and check K8 use
+it. Match the project's voice.
 
 ### 6. Write the project-structure doc
 
@@ -320,7 +323,8 @@ merits it.
 ### 12. Fix only clear factual drift in status and backlog docs
 
 If the user said to leave ROADMAP or status docs alone, touch them only for unambiguous, verified drift
-(an item marked incomplete that shipped). Record the messier drift in the spokes' "Drift fixed" sections.
+(an item marked incomplete that shipped). Record the messier drift in the restructure's pull-request
+description.
 
 ### 13. Personal-memory audit (New and Upgrade)
 
