@@ -32,6 +32,10 @@ The agent-docs kit is installed into your repo and runs with your user's permiss
 - **The guard** (`.agents/kit/guard.mjs`) runs before each agent Write, Edit or shell call in Claude Code
   and agy. It reads the tool call from stdin and the repo's files, and prints allow or deny. It makes no
   network calls and writes nothing.
+- **Install and `sync`** write the files in the README's
+  [What it installs](README.md#what-it-installs-and-how-to-remove-it) table and change how git and the
+  agent tools run in your repo. Commit first: `sync` overwrites an uncommitted edit inside a part the kit
+  owns, and everything it writes is recoverable from git once committed.
 - **The version notice** runs at session start and reads `VERSION` files under your home directory.
 
 The kit has no runtime dependencies beyond Node 22+, and it never contacts the network.
