@@ -615,6 +615,14 @@ test('commit-msg --range: flipping to lite in the dropping commit is still judge
   put(root, 'AGENTS.md', lawHub(LAW_A)); commitAll(root, 'lite and drop b');
   assert.equal(range(root, `${base}..HEAD`).code, 1);
 });
+test('commit-msg --range: a commit that turns the trailer rule off while dropping a law is still judged', () => {
+  const root = lawRepo(); const base = head(root);
+  put(root, '.agents/kit/config.json', JSON.stringify({ lawSections: ['Laws'], profile: 'full', rulesChangedTrailer: 'off' }));
+  put(root, 'AGENTS.md', lawHub(LAW_A)); commitAll(root, 'trailer off and drop b');
+  const r = range(root, `${base}..HEAD`);
+  assert.equal(r.code, 1, r.all);
+  assert.match(r.err, /"trailer off and drop b"/); assert.match(r.err, /Never do B/);
+});
 test('commit-msg --range and a msgfile together is a usage error naming --range', () => {
   const root = lawRepo();
   const r = cli(root, 'commit-msg', msgFile(root, 'x\n'), '--range', 'HEAD..HEAD');
