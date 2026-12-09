@@ -39,9 +39,12 @@ test('removedLaws catches a swap and ignores a move to a directory file', () => 
   assert.deepEqual(removedLaws(before, after), []);
 });
 
-test('removedLawsMerge reports only lines in both parents and absent in the result', () => {
-  assert.deepEqual(removedLawsMerge(new Set(['a']), new Set(['b']), new Set()), []);
-  assert.deepEqual(removedLawsMerge(new Set(['a']), new Set(['a']), new Set()), ['a']);
+test('removedLawsMerge: a line every parent had and the result lacks', () => {
+  const s = (...l) => new Set(l);
+  assert.deepEqual(removedLawsMerge([s('a', 'b'), s('a', 'b'), s('a', 'b')], s('a')), ['b']);
+  assert.deepEqual(removedLawsMerge([s('a', 'b'), s('a')], s('a')), []);
+  assert.deepEqual(removedLawsMerge([new Set(['a']), new Set(['b'])], new Set()), []);
+  assert.deepEqual(removedLawsMerge([new Set(['a']), new Set(['a'])], new Set()), ['a']);
 });
 
 test('sections splits by heading with level and body', () => {

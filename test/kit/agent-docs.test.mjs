@@ -520,3 +520,108 @@ test('the installed kit at the toplevel runs, also from a subdirectory', () => {
   const r = spawnSync(process.execPath, [join(root, '.agents/kit/agent-docs.mjs'), 'check'], { cwd: join(root, 'sub'), encoding: 'utf8', windowsHide: true });
   assert.equal(r.status, 0, r.stdout + r.stderr);
 });
+
+const head = (root) => git(root, ['rev-parse', 'HEAD']).trim();
+const commitAll = (root, msg) => { git(root, ['add', '-A']); git(root, ['commit', '-q', '-m', msg]); };
+const range = (root, ...args) => cli(root, 'commit-msg', '--range', ...args);
+
+test('commit-msg --range: a commit removing a law without a trailer exits 1 naming it', () => {
+  const root = lawRepo(); const base = head(root);
+  put(root, 'AGENTS.md', lawHub(LAW_A)); commitAll(root, 'drop b');
+  const r = range(root, `${base}..HEAD`);
+  assert.equal(r.code, 1, r.all);
+  assert.match(r.err, /"drop b"/); assert.match(r.err, /Never do B/); assert.match(r.err, /Reword/);
+});
+test('commit-msg --range: the trailer on that commit lets it through', () => {
+  const root = lawRepo(); const base = head(root);
+  put(root, 'AGENTS.md', lawHub(LAW_A)); commitAll(root, 'drop b\n\nRules-Changed: merged');
+  assert.equal(range(root, `${base}..HEAD`).code, 0);
+});
+test('commit-msg --range: restoring the line later does not excuse the earlier commit', () => {
+  const root = lawRepo(); const base = head(root);
+  put(root, 'AGENTS.md', lawHub(LAW_A)); commitAll(root, 'drop b');
+  put(root, 'AGENTS.md', lawHub(LAW_A, LAW_B)); commitAll(root, 'restore b');
+  assert.equal(range(root, `${base}..HEAD`).code, 1);
+});
+test('commit-msg --range: a merge dropping a line both parents had exits 1', () => {
+  const root = lawRepo(); const base = head(root);
+  const main = git(root, ['rev-parse', '--abbrev-ref', 'HEAD']).trim();
+  git(root, ['checkout', '-q', '-b', 'other']); put(root, 'n1.txt', 'x\n'); commitAll(root, 'other');
+  git(root, ['checkout', '-q', main]); put(root, 'n2.txt', 'y\n'); commitAll(root, 'main');
+  git(root, ['merge', '--no-commit', '--no-ff', 'other']);
+  put(root, 'AGENTS.md', lawHub(LAW_A)); commitAll(root, 'Merge other');
+  const r = range(root, `${base}..HEAD`);
+  assert.equal(r.code, 1); assert.match(r.err, /"Merge other"/);
+});
+test('commit-msg --range: a parentless commit from an unrelated-history merge exits 0', () => {
+  const root = lawRepo();
+  const main = git(root, ['rev-parse', '--abbrev-ref', 'HEAD']).trim();
+  git(root, ['checkout', '-q', '--orphan', 'side']);
+  git(root, ['commit', '-q', '-m', 'side root']);          // same tree, kit included, no parent
+  git(root, ['checkout', '-q', main]);
+  const pre = head(root);
+  git(root, ['merge', '-q', '--allow-unrelated-histories', 'side', '-m', 'merge side']);
+  assert.equal(range(root, `${pre}..HEAD`).code, 0);
+});
+test('commit-msg --range: an unknown revision exits non-zero and names it', () => {
+  const root = lawRepo();
+  const r = range(root, 'deadbeef..HEAD');
+  assert.notEqual(r.code, 0); assert.match(r.err, /deadbeef/); assert.doesNotMatch(r.err, /agent-docs: .*agent-docs:/);
+});
+test('commit-msg --range: an invalid config mid-range fails closed naming the commit, even if fixed later', () => {
+  const root = lawRepo(); const base = head(root);
+  put(root, '.agents/kit/config.json', '{nope'); commitAll(root, 'break config');
+  const bad = head(root).slice(0, 7);
+  put(root, '.agents/kit/config.json', CFG); commitAll(root, 'fix config');
+  const r = range(root, `${base}..HEAD`);
+  assert.equal(r.code, 1); assert.match(r.err, new RegExp(bad)); assert.match(r.err, /config\.json/);
+});
+test('commit-msg --range: an invalid config in a parent warns and still judges', () => {
+  const root = lawRepo({ '.agents/kit/config.json': '{nope' }); const base = head(root);
+  put(root, '.agents/kit/config.json', CFG); put(root, 'AGENTS.md', lawHub(LAW_A)); commitAll(root, 'fix and drop');
+  const r = range(root, `${base}..HEAD`);
+  assert.equal(r.code, 0, r.all);
+  assert.match(r.err, /judging that tree with the default config/);
+});
+test('commit-msg --range: history that is lite throughout is not judged', () => {
+  const root = lawRepo({ '.agents/kit/config.json': JSON.stringify({ lawSections: ['Laws'], profile: 'lite' }) });
+  const base = head(root);
+  put(root, 'AGENTS.md', lawHub(LAW_A)); commitAll(root, 'drop b');
+  assert.equal(range(root, `${base}..HEAD`).code, 0);
+});
+test('commit-msg --range: history with the trailer rule off throughout is not judged', () => {
+  const root = lawRepo({ '.agents/kit/config.json': JSON.stringify({ lawSections: ['Laws'], rulesChangedTrailer: 'off' }) });
+  const base = head(root);
+  put(root, 'AGENTS.md', lawHub(LAW_A)); commitAll(root, 'drop b');
+  assert.equal(range(root, `${base}..HEAD`).code, 0);
+});
+test('commit-msg --range: history from before the kit install is not judged', () => {
+  const root = makeRepo({ 'AGENTS.md': lawHub(LAW_A, LAW_B), '.agents/kit/config.json': CFG });
+  const base = head(root);
+  put(root, 'AGENTS.md', lawHub(LAW_A)); commitAll(root, 'drop b before the kit');
+  cpSync(dirname(CLI), join(root, '.agents/kit'), { recursive: true }); commitAll(root, 'install kit');
+  assert.equal(range(root, `${base}..HEAD`).code, 0);
+});
+test('commit-msg --range: deleting the kit in the dropping commit is still judged', () => {
+  const root = lawRepo(); const base = head(root);
+  git(root, ['rm', '-q', '.agents/kit/agent-docs.mjs']); put(root, 'AGENTS.md', lawHub(LAW_A)); commitAll(root, 'drop b without kit');
+  git(root, ['checkout', base, '--', '.agents/kit/agent-docs.mjs']); commitAll(root, 'restore kit');
+  const r = range(root, `${base}..HEAD`);
+  assert.equal(r.code, 1); assert.match(r.err, /"drop b without kit"/);
+});
+test('commit-msg --range: flipping to lite in the dropping commit is still judged', () => {
+  const root = lawRepo(); const base = head(root);
+  put(root, '.agents/kit/config.json', JSON.stringify({ lawSections: ['Laws'], profile: 'lite' }));
+  put(root, 'AGENTS.md', lawHub(LAW_A)); commitAll(root, 'lite and drop b');
+  assert.equal(range(root, `${base}..HEAD`).code, 1);
+});
+test('commit-msg --range and a msgfile together is a usage error naming --range', () => {
+  const root = lawRepo();
+  const r = cli(root, 'commit-msg', msgFile(root, 'x\n'), '--range', 'HEAD..HEAD');
+  assert.equal(r.code, 2); assert.match(r.err, /--range <A>\.\.<B>/);
+});
+test('commit-msg --range with "a...b" is a usage error naming --range', () => {
+  const root = lawRepo();
+  const r = range(root, 'HEAD...HEAD');
+  assert.equal(r.code, 2); assert.match(r.err, /--range <A>\.\.<B>/);
+});

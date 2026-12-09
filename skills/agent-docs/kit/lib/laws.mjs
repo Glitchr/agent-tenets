@@ -50,9 +50,10 @@ export function removedLaws(before, after) {
   return [...before].filter((l) => !after.has(l));
 }
 
-/** Lines present in both merge parents and absent from the result. */
-export function removedLawsMerge(p1, p2, result) {
-  return [...p1].filter((l) => p2.has(l) && !result.has(l));
+/** Lines present in every parent (sets) and absent from the result. */
+export function removedLawsMerge(parents, result) {
+  const [first = new Set(), ...rest] = parents;
+  return [...first].filter((l) => rest.every((p) => p.has(l)) && !result.has(l));
 }
 
 /** Configured law-section names that match a hub heading but hold no top-level `- ` bullet. */

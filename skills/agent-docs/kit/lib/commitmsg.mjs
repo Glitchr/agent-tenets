@@ -51,7 +51,51 @@ export function removedByCommit(root, warn) {
   const head = lawsAt(root, 'HEAD', { strict: false, warn }).laws;
   if (mergeInProgress(root)) {
     const other = lawsAt(root, 'MERGE_HEAD', { strict: false, warn }).laws;
-    return { profile: 'full', removed: removedLawsMerge(head, other, result.laws) };
+    return { profile: 'full', removed: removedLawsMerge([head, other], result.laws) };
   }
   return { profile: 'full', removed: removedLaws(head, result.laws) };
+}
+
+/** A tree counts when the kit is installed in it and neither `lite` nor `rulesChangedTrailer: "off"` turns the rule off. */
+function judged(root, rev) {
+  if (showFile(root, rev, '.agents/kit/agent-docs.mjs') === null) return false;
+  let config;
+  try { config = parseConfig(showFile(root, rev, CONFIG)); } catch (e) {
+    if (!(e instanceof ConfigError)) throw e;
+    config = DEFAULT_CONFIG;
+  }
+  return config.profile !== 'lite' && config.rulesChangedTrailer !== 'off';
+}
+
+/**
+ * Commits in `range` ("A..B") that remove law lines relative to their parents without a `Rules-Changed:`
+ * trailer. A commit is skipped only when neither it nor any parent is judged (kit absent, `lite`, or the
+ * trailer rule off), so deleting the kit or switching it off in the removing commit does not hide a removal.
+ */
+export function removedInRange(root, range, warn) {
+  const [from, to] = range.split('..');
+  for (const rev of [from, to]) {
+    if (!revExists(root, rev)) {
+      throw new ConfigError(`commit-msg --range: ${rev} is not a commit in this checkout; fetch full history (actions/checkout fetch-depth: 0)`);
+    }
+  }
+  const lines = git(root, ['rev-list', '--reverse', '--topo-order', '--parents', range]).split('\n').filter(Boolean);
+  const found = [];
+  for (const line of lines) {
+    const [sha, ...parents] = line.split(' ');
+    if (![sha, ...parents].some((r) => judged(root, r))) continue;
+    const short = sha.slice(0, 7);
+    let own;
+    try { own = lawsAt(root, sha, { strict: true, warn }).laws; } catch (e) {
+      if (e instanceof ConfigError || e instanceof SyncError) throw new e.constructor(`${short}: ${e.message}`);
+      throw e;
+    }
+    if (parents.length === 0) continue;
+    const before = parents.map((p) => lawsAt(root, p, { strict: false, warn }).laws);
+    const removed = parents.length === 1 ? removedLaws(before[0], own) : removedLawsMerge(before, own);
+    if (removed.length === 0) continue;
+    if (hasRulesChanged(git(root, ['log', '-1', '--format=%B', sha]))) continue;
+    found.push({ sha, subject: git(root, ['log', '-1', '--format=%s', sha]).trim(), removed });
+  }
+  return found;
 }

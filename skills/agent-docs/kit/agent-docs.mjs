@@ -13,7 +13,7 @@ import {
 } from './lib/git.mjs';
 import { frontmatter } from './lib/text.mjs';
 import { staleSpokes } from './lib/stale.mjs';
-import { removedByCommit, hasRulesChanged } from './lib/commitmsg.mjs';
+import { removedByCommit, removedInRange, hasRulesChanged } from './lib/commitmsg.mjs';
 import { versionNotice } from './lib/versionnotice.mjs';
 import { planSync, applySync } from './lib/sync.mjs';
 import { runChecks } from './lib/checks.mjs';
@@ -21,18 +21,22 @@ import { detectHusky } from './lib/ownership.mjs';
 import { misplacedKit } from './lib/kitroot.mjs';
 
 const CONFIG = '.agents/kit/config.json';
-const USAGE = 'usage: agent-docs.mjs sync | check [--staged] [--fix] [--hook] [--skill <skillKitDir>] | commit-msg <msgfile> | stale [--strict] | version-notice';
+const USAGE = 'usage: agent-docs.mjs sync | check [--staged] [--fix] [--hook] [--skill <skillKitDir>] | commit-msg <msgfile> | commit-msg --range <A>..<B> | stale [--strict] [--base <ref>] | version-notice';
 const COMMANDS = ['sync', 'check', 'commit-msg', 'stale', 'version-notice'];
+
+/** Exactly one `..` with a revision on each side (`a...b` and `..b` are not ranges here). */
+const validRange = (r) => !r.includes('...') && r.split('..').length === 2 && r.split('..').every(Boolean);
 
 function parseArgs(argv) {
   const [command, ...rest] = argv;
-  const opts = { staged: false, fix: false, hook: false, skill: null, strict: false, msgFile: null };
+  const opts = { staged: false, fix: false, hook: false, skill: null, strict: false, msgFile: null, range: null, base: null };
   for (let i = 0; i < rest.length; i++) {
     if (command === 'commit-msg' && opts.msgFile === null && !rest[i].startsWith('--')) opts.msgFile = rest[i];
     else if (rest[i] === '--strict') opts.strict = true;
     else if (rest[i] === '--staged') opts.staged = true;
     else if (rest[i] === '--fix') opts.fix = true;
     else if (rest[i] === '--hook') opts.hook = true;
+    else if (command === 'commit-msg' && rest[i] === '--range' && rest[i + 1]) opts.range = rest[++i];
     else if (rest[i] === '--skill' && rest[i + 1]) opts.skill = resolve(rest[++i]);
     else return null;
   }
@@ -87,6 +91,17 @@ function check(root, config, opts, io) {
     { profile: config.profile, skillKitDir: opts.skill ?? undefined });
   for (const x of findings) io.out(`${x.id} ${x.level}: ${x.message} \u2192 ${x.fix}`);
   return findings.some((x) => x.level === 'error') ? 1 : 0;
+}
+
+/** Report every commit in `A..B` that removes law lines without a `Rules-Changed:` trailer. */
+function commitMsgRange(root, opts, io) {
+  const found = removedInRange(root, opts.range, io.err);
+  for (const c of found) {
+    io.err(`agent-docs: ${c.sha.slice(0, 7)} "${c.subject}" removes rule lines without a \`Rules-Changed:\` trailer:`);
+    for (const l of c.removed) io.err(`  - ${l}`);
+  }
+  if (found.length) io.err('Reword each listed commit to add a `Rules-Changed: <reason>` trailer, then push again.');
+  return found.length ? 1 : 0;
 }
 
 /** Refuse a commit that removes law lines without a `Rules-Changed:` trailer. */
@@ -144,11 +159,13 @@ export function runCli(argv, io, cwd = process.cwd()) {
   }
   const { command, opts } = parsed;
   if (command === 'version-notice') return notice(cwd, io);
-  if (command === 'commit-msg' && !opts.msgFile) {
+  if (command === 'commit-msg' && (!opts.msgFile === !opts.range
+    || (opts.range && !validRange(opts.range)))) {
     io.err(USAGE);
     return 2;
   }
   const root = repoRoot(cwd);
+  if (command === 'commit-msg' && opts.range) return commitMsgRange(root, opts, io);
   const configText = (opts.staged && command === 'check') || command === 'commit-msg'
     ? showFile(root, ':', CONFIG) : readText(root, CONFIG);
   const config = parseConfig(configText);
