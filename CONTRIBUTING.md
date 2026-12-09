@@ -114,6 +114,8 @@ bare IDs with word boundaries, and sanitize lab output names (NTFS rejects `:`).
 semantic-release cuts `vX.Y.Z` tags and GitHub releases from `main`. The repo stays on 0.x until the
 kit has run cleanly on more repos:
 
+- Release tests once, on Ubuntu with Node 24, before it releases. The full OS and Node matrix runs on
+  every pull request, and `main` only receives a tree `ci` tested, so the matrix is not repeated.
 - `.releaserc.json` maps breaking changes to minor. That rule has to come first, because a custom rule
   that matches replaces the analyzer's breaking-to-major fallback. `releaserc.test.mjs` pins it.
   Leaving 0.x means changing that rule to `"major"`.

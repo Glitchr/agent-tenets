@@ -2,22 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { jobBlock } from './workflow-text.mjs';
 
 const read = (rel) => readFileSync(fileURLToPath(new URL(`../../${rel}`, import.meta.url)), 'utf8');
 const ci = read('.github/workflows/ci.yml');
 const ruleset = JSON.parse(read('.github/rulesets/main.json'));
-
-// The lines of job `id` under `jobs:`, from `  <id>:` up to the next two-space-indented key, or the end.
-function jobBlock(text, id) {
-  const lines = text.split('\n');
-  const start = lines.findIndex((l) => l === `  ${id}:`);
-  if (start < 0) return null;
-  let end = lines.length;
-  for (let i = start + 1; i < lines.length; i++) {
-    if (/^ {2}[^ \s#][^:]*:/.test(lines[i])) { end = i; break; }
-  }
-  return lines.slice(start, end).join('\n');
-}
 
 const rule = (type) => ruleset.rules.find((r) => r.type === type);
 test('the ruleset requires the ci context from GitHub Actions, up to date', () => {

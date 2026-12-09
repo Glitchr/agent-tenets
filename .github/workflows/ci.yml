@@ -1,8 +1,8 @@
 name: CI
 
-# CI runs on pull requests and is the merge gate: the ruleset requires the `ci` job below. main is tested
-# by the Release workflow on every push. No push or workflow_dispatch trigger: either would post a second
-# `ci` check on the same commit.
+# CI runs on pull requests and is the merge gate: the ruleset requires the `ci` job below. On a push
+# to main, Release re-runs the tests once, on Linux. No push or workflow_dispatch trigger: either would
+# post a second `ci` check on the same commit.
 on:
   pull_request:
 concurrency:
