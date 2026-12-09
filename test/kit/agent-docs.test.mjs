@@ -738,3 +738,9 @@ test('stale --base wins over the upstream', () => {
 test('--base is not accepted by check', () => {
   assert.equal(cli(staleRepo(), 'check', '--base', 'HEAD').code, 2);
 });
+test('commit-msg --range: a commit that renames a rules file away is reported', () => {
+  const root = lawRepo({ 'docs/x/AGENTS.md': `# D\n\n${LAW_C}\n` }); const base = head(root);
+  git(root, ['mv', 'docs/x/AGENTS.md', 'docs/x/RULES.md']); commitAll(root, 'rename rules away');
+  const r = range(root, `${base}..HEAD`);
+  assert.equal(r.code, 1, r.all); assert.match(r.err, /Never do C/);
+});
