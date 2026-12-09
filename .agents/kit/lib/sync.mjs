@@ -181,7 +181,7 @@ export function planSync({ root, config, files, read, modes }) {
   if (claude || settingsCur !== null) consider('.claude/settings.json', settingsText(settingsCur, config, claude));
 
   const hookDir = husky ? '.husky' : '.githooks';
-  const lines = gitHookLines(config.profile);
+  const lines = gitHookLines(config.profile, config.ci);
   const plannedHooks = new Map();
   for (const [name, line] of Object.entries(lines)) plannedHooks.set(`${hookDir}/${name}`, hookText(read(`${hookDir}/${name}`), line));
   for (const rel of files) {

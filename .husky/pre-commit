@@ -1,2 +1,2 @@
 npm test
-if [ -f .agents/kit/agent-docs.mjs ]; then node .agents/kit/agent-docs.mjs check --staged --fix --hook || exit $?; elif git cat-file -e HEAD:.agents/kit/agent-docs.mjs 2>/dev/null; then echo "agent-docs: .agents/kit is missing; restore it or ask the owner" >&2; exit 1; fi # agent-docs
+if [ -f .agents/kit/agent-docs.mjs ]; then if command -v node >/dev/null 2>&1; then node .agents/kit/agent-docs.mjs check --staged --fix --hook || exit $?; else echo "agent-docs: node is not on PATH; install Node 22+ or run git from a shell where node is on PATH" >&2; exit 1; fi; elif git cat-file -e HEAD:.agents/kit/agent-docs.mjs 2>/dev/null; then echo "agent-docs: .agents/kit is missing; restore it or ask the owner" >&2; exit 1; fi # agent-docs
