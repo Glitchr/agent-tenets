@@ -3,6 +3,13 @@
 One `## <version>` section per release. Each section is a numbered list of manual steps the skill
 performs and reports after installing that version, or `none`.
 
+## 2.4.1
+
+1. Tell the owner `commit-msg --range` and `stale --base` now fail on a shallow clone instead of judging a partial history; if `.github/workflows/agent-docs.yml` was hand-edited, restore `fetch-depth: 0` (rerunning `sync` rewrites it).
+2. Tell the owner the range check now examines only commits that change an `AGENTS.md` or `config.json`, so large pull requests check faster; an invalid config already in the base is reported by the workflow's `check --staged` step instead.
+
+An unknown config key now warns once per run.
+
 ## 2.4.0
 
 1. When `config.json` sets `"ci": "github"`, report that the install's `sync` rewrote `.github/workflows/agent-docs.yml` (the whole file is replaced; hand edits are lost): full history, two new steps, and a 10-minute timeout for the per-commit checks.

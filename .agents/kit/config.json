@@ -1,5 +1,5 @@
 {
-  "kitVersion": "2.4.0",
+  "kitVersion": "2.4.1",
   "profile": "lite",
   "tools": [
     "claude-code",

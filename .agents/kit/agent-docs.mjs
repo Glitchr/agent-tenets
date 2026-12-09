@@ -9,7 +9,7 @@ import { readText } from './lib/fsio.mjs';
 import { readFileSync } from 'node:fs';
 import {
   git, repoRoot, trackedFiles, workingFiles, showFile, unstagedPaths, indexModes, setIndexMode,
-  upstreamRange, rangeFiles, rangeTrailers, stagedTexts,
+  isShallow, upstreamRange, rangeFiles, rangeTrailers, stagedTexts,
 } from './lib/git.mjs';
 import { frontmatter } from './lib/text.mjs';
 import { staleSpokes } from './lib/stale.mjs';
@@ -127,6 +127,9 @@ function stale(root, config, opts, io) {
   if (opts.base) {
     try { git(root, ['rev-parse', '-q', '--verify', `${opts.base}^{commit}`]); } catch {
       throw new ConfigError(`stale --base: ${opts.base} is not a commit in this checkout; fetch full history (actions/checkout fetch-depth: 0)`);
+    }
+    if (isShallow(root)) {
+      throw new ConfigError('stale --base: this checkout is a shallow clone, so the range cannot be judged; fetch full history (actions/checkout fetch-depth: 0)');
     }
     range = `${opts.base}..HEAD`;
   } else range = upstreamRange(root);

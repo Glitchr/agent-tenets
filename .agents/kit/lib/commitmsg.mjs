@@ -4,7 +4,7 @@
 import { DEFAULT_CONFIG, parseConfig } from './config.mjs';
 import { ConfigError, SyncError } from './errors.mjs';
 import { directoryRules } from './discover.mjs';
-import { git, showFile, trackedFiles, treeFiles } from './git.mjs';
+import { git, isShallow, showFile, trackedFiles, treeFiles } from './git.mjs';
 import { lawLines, removedLaws, removedLawsMerge } from './laws.mjs';
 import { withoutBlock } from './checks.mjs';
 
@@ -22,10 +22,10 @@ const mergeInProgress = (root) => {
 };
 
 /** Law set of one tree, parsed with that tree's own config. Only `strict` (the index) fails closed. */
-function lawsAt(root, rev, { strict, warn }) {
+function lawsAt(root, rev, { strict, warn, parse = parseConfig }) {
   let config;
   try {
-    config = parseConfig(showFile(root, rev, CONFIG));
+    config = parse(showFile(root, rev, CONFIG));
   } catch (e) {
     if (strict || !(e instanceof ConfigError)) throw e;
     warn(`agent-docs: ${rev} has an invalid ${CONFIG} (${e.message}); judging that tree with the default config`);
@@ -57,19 +57,35 @@ export function removedByCommit(root, warn) {
 }
 
 /** A tree counts when the kit is installed in it and neither `lite` nor `rulesChangedTrailer: "off"` turns the rule off. */
-function judged(root, rev) {
+function judged(root, rev, parse = parseConfig) {
   if (showFile(root, rev, '.agents/kit/agent-docs.mjs') === null) return false;
   let config;
-  try { config = parseConfig(showFile(root, rev, CONFIG)); } catch (e) {
+  try { config = parse(showFile(root, rev, CONFIG)); } catch (e) {
     if (!(e instanceof ConfigError)) throw e;
     config = DEFAULT_CONFIG;
   }
   return config.profile !== 'lite' && config.rulesChangedTrailer !== 'off';
 }
 
+const LAW_INPUT = [/(^|\/)AGENTS\.md"?$/, /^"?\.agents\/kit\/config\.json"?$/];
+
+/**
+ * SHAs in the output of `git -c core.quotePath=false log --format=%x00%H --name-only --no-renames
+ * --diff-merges=first-parent --root` whose changed paths include a law input: any AGENTS.md or the kit config.
+ * The optional quote covers names git still quotes (such as ones with a tab); an extra match only costs time.
+ */
+export function lawInputCommits(logText) {
+  const found = new Set();
+  for (const record of logText.split('\0')) {
+    const [sha, ...paths] = record.split('\n');
+    if (/^[0-9a-f]{40}$/.test(sha) && paths.some((p) => LAW_INPUT.some((re) => re.test(p)))) found.add(sha);
+  }
+  return found;
+}
+
 /**
  * Commits in `range` ("A..B") that remove law lines relative to their parents without a `Rules-Changed:`
- * trailer. A commit is skipped only when neither it nor any parent is judged (kit absent, `lite`, or the
+ * trailer. Only commits that change a law input are examined. A commit is skipped only when neither it nor any parent is judged (kit absent, `lite`, or the
  * trailer rule off), so deleting the kit or switching it off in the removing commit does not hide a removal.
  */
 export function removedInRange(root, range, warn) {
@@ -79,19 +95,33 @@ export function removedInRange(root, range, warn) {
       throw new ConfigError(`commit-msg --range: ${rev} is not a commit in this checkout; fetch full history (actions/checkout fetch-depth: 0)`);
     }
   }
+  if (isShallow(root)) {
+    throw new ConfigError('commit-msg --range: this checkout is a shallow clone, so the range cannot be judged; fetch full history (actions/checkout fetch-depth: 0)');
+  }
+  const touching = lawInputCommits(git(root, ['-c', 'core.quotePath=false', 'log', '--format=%x00%H', '--name-only', '--no-renames', '--diff-merges=first-parent', '--root', range]));
   const lines = git(root, ['rev-list', '--reverse', '--topo-order', '--parents', range]).split('\n').filter(Boolean);
+  const cache = new Map(); // config text (null = missing file) -> parsed config or the ConfigError it threw
+  const parse = (text) => {
+    if (!cache.has(text)) {
+      try { cache.set(text, { config: parseConfig(text) }); } catch (e) { if (!(e instanceof ConfigError)) throw e; cache.set(text, { error: e }); }
+    }
+    const hit = cache.get(text);
+    if (hit.error) throw hit.error;
+    return hit.config;
+  };
   const found = [];
   for (const line of lines) {
     const [sha, ...parents] = line.split(' ');
-    if (![sha, ...parents].some((r) => judged(root, r))) continue;
+    if (!touching.has(sha)) continue; // its law inputs equal its first parent's, so nothing was removed
+    if (![sha, ...parents].some((r) => judged(root, r, parse))) continue;
     const short = sha.slice(0, 7);
     let own;
-    try { own = lawsAt(root, sha, { strict: true, warn }).laws; } catch (e) {
+    try { own = lawsAt(root, sha, { strict: true, warn, parse }).laws; } catch (e) {
       if (e instanceof ConfigError || e instanceof SyncError) throw new e.constructor(`${short}: ${e.message}`);
       throw e;
     }
     if (parents.length === 0) continue;
-    const before = parents.map((p) => lawsAt(root, p, { strict: false, warn }).laws);
+    const before = parents.map((p) => lawsAt(root, p, { strict: false, warn, parse }).laws);
     const removed = parents.length === 1 ? removedLaws(before[0], own) : removedLawsMerge(before, own);
     if (removed.length === 0) continue;
     if (hasRulesChanged(git(root, ['log', '-1', '--format=%B', sha]))) continue;
