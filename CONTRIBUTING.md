@@ -135,6 +135,8 @@ Every change reaches `main` through a branch and a pull request, and the `ci` ch
 - A branch behind `main` must be updated before it merges: "Update branch", then "Update with rebase".
 - Merge with "Rebase and merge" only. A squash or merge commit writes a message on `main` that
   commitlint never saw.
+- Autosquash commits (`fixup!`, `squash!`, `amend!`) are fine locally. Squash them (`git rebase --autosquash`)
+  before the pull request merges, or CI refuses it.
 - A rebase merge gives the commits new SHAs on `main`. That is expected.
 - Once the ruleset is on, direct pushes to `main` are refused, the owner's included.
 - A pull request that changes `.github/workflows/` is pushed over SSH, and merged in the web UI or after
