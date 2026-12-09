@@ -1,0 +1,14 @@
+# Security updates only: open-pull-requests-limit 0 turns version updates off, and security updates
+# have their own limit. The chore prefix keeps the commit message commitlint-clean and cuts no release.
+# GitHub Actions pins are bumped by hand with a kit release, because generate.test.mjs pins the CI
+# template's SHAs to ci.yml.
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 0
+    commit-message:
+      prefix: "chore"
+      include: "scope"

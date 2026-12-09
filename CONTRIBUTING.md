@@ -126,6 +126,18 @@ kit has run cleanly on more repos:
 The tag versions the skill collection; `kit/VERSION` versions the kit, separately. The Claude Code
 plugin entry in `.claude-plugin/` carries no `version`, so plugin users get every commit on `main`.
 
+## Pull requests
+
+Every change reaches `main` through a branch and a pull request, and the `ci` check must be green.
+
+- A branch behind `main` must be updated before it merges: "Update branch", then "Update with rebase".
+- Merge with "Rebase and merge" only. A squash or merge commit writes a message on `main` that
+  commitlint never saw.
+- A rebase merge gives the commits new SHAs on `main`. That is expected.
+- Once the ruleset is on, direct pushes to `main` are refused, the owner's included.
+- A pull request that changes `.github/workflows/` is pushed over SSH, and merged in the web UI or after
+  `gh auth refresh -s workflow`, because gh's token lacks the `workflow` scope.
+
 ## Pushing
 
 The remote is SSH. gh's token lacks the `workflow` scope, so an HTTPS push that touches
