@@ -33,7 +33,7 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: node .agents/kit/agent-docs.mjs commit-msg --range "$BASE..$HEAD_SHA"
       - name: Spoke staleness
-        if: github.event_name != 'workflow_dispatch'
+        if: github.event_name == 'pull_request'
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          BASE: ${{ github.event.pull_request.base.sha }}
         run: node .agents/kit/agent-docs.mjs stale --base "$BASE"

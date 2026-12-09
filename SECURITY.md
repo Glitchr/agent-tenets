@@ -46,9 +46,10 @@ which runs `check --staged` on pull requests, plus the `Rules-Changed:` trailer 
 3. Leave its action versions to kit upgrades: a Dependabot or Renovate bump of that file fails the check.
 
 The workflow runs the kit from the pull request itself, so it catches a skipped hook, not a pull request
-that also rewrites the kit or the workflow; step 2 covers that. The trailer rule runs on pull requests only
-(full profile, trailer rule on), not in merge-queue runs; staleness fails the check only under
-`"staleness": "strict"`, otherwise it prints.
+that also rewrites the kit or the workflow; step 2 covers that. The trailer rule (full profile, trailer rule on)
+and the staleness report run on pull requests only, not in merge-queue runs, whose squash commit can drop
+the pull request's trailers; staleness fails the check only under `"staleness": "strict"`, otherwise it
+prints.
 
 The git hooks and the guard fail open: an internal error in the kit allows the action instead of blocking
 your work. That is deliberate; a bug in a docs tool should never stop a commit. The CLI as CI runs it fails

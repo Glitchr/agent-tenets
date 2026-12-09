@@ -161,12 +161,14 @@ const STEPS = `      - run: node .agents/kit/agent-docs.mjs check --staged
           HEAD_SHA: \${{ github.event.pull_request.head.sha }}
         run: node .agents/kit/agent-docs.mjs commit-msg --range "$BASE..$HEAD_SHA"
       - name: Spoke staleness
-        if: github.event_name != 'workflow_dispatch'
+        if: github.event_name == 'pull_request'
         env:
-          BASE: \${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          BASE: \${{ github.event.pull_request.base.sha }}
         run: node .agents/kit/agent-docs.mjs stale --base "$BASE"
 `;
-test('ciWorkflow: check, then the trailer step (PRs) and the staleness step (PRs and merge groups)', () => {
+// Both range steps run on pull requests only: a merge-queue squash commit can drop the PR commits' trailers
+// (Rules-Changed:, Docs-Reviewed:), so judging it would fail a pull request the hooks passed.
+test('ciWorkflow: check, then the trailer and staleness steps, both on pull requests only', () => {
   assert.ok(ciWorkflow().endsWith(STEPS), ciWorkflow());
 });
 test('ciWorkflow: full history and a 10-minute timeout', () => {

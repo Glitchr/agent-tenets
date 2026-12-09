@@ -64,7 +64,7 @@ Agents never bypass the git hooks (`--no-verify`, `HUSKY=0`, changing `core.hook
 
 ## CI
 
-`.github/workflows/agent-docs.yml` runs `node .agents/kit/agent-docs.mjs check --staged` on pull requests and merge-queue runs. On a pull request it also reruns the `Rules-Changed:` trailer rule over the pull request's commits (full profile with the trailer rule on; pull requests only, not merge-queue runs), and it reports spokes that went stale against the pull request's base. `sync` writes it because `config.json` sets `"ci": "github"`, so the whole file is generated: change `config.json` and rerun `sync` instead of editing it. Only the owner turns `ci` off; the guard denies an agent that tries.
+`.github/workflows/agent-docs.yml` runs `node .agents/kit/agent-docs.mjs check --staged` on pull requests and merge-queue runs. On a pull request it also reruns the `Rules-Changed:` trailer rule over the pull request's commits (full profile with the trailer rule on), and it reports spokes that went stale against the pull request's base. Merge-queue runs do neither, because a queue's squash commit can drop the pull request's trailers. `sync` writes it because `config.json` sets `"ci": "github"`, so the whole file is generated: change `config.json` and rerun `sync` instead of editing it. Only the owner turns `ci` off; the guard denies an agent that tries.
 
 It catches what the git hooks missed (a hook skipped by mistake, a contributor without Node), not a deliberate attacker: it reads the workflow and the kit from the pull request itself. Three owner steps make it a gate:
 
