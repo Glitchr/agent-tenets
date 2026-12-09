@@ -5,6 +5,20 @@
 Report it privately through GitHub: **Security → Report a vulnerability** on this repository. Please
 don't open a public issue for it. You'll get a reply within a week.
 
+In scope:
+
+- the kit or the guard blocking a common, legitimate command;
+- a git hook or guard entry point that fails closed on an internal error;
+- the CLI failing open in CI, so that a kit crash or bad input lets a required check pass;
+- the kit making a network call, or writing a file, that this page says it does not;
+- the CI workflow passing a change that the local hooks would have refused.
+
+Out of scope, because the sections below say they are possible:
+
+- a command crafted to slip past the guard;
+- an agent that defeats the CI gate with the owner's own credentials, for example by rewriting the
+  workflow in the same pull request.
+
 Only the latest release is supported. A fix ships as a new kit version; repos pick it up by rerunning
 the installer (`install-kit.mjs`), and a session-start notice tells them a newer kit is available.
 
@@ -24,35 +38,53 @@ The kit has no runtime dependencies beyond Node 22+, and it never contacts the n
 
 ## The guard's threat model
 
-The guard is a seatbelt for well-meaning agents, not a sandbox. It stops common mistakes: creating a
-`CLAUDE.md`, growing `AGENTS.md` past its budget, editing kit-owned files, and skipping the git hooks.
-It reads `--no-verify`, `HUSKY=0`, `core.hooksPath`, substitutions, `eval`, heredocs fed to a shell and
-`NODE_OPTIONS` preloads in shell calls (a heredoc body is data only when a reader such as `cat`, `git`,
-`python` or `node` owns it), and it denies writes to the git dir and to Claude settings that would set `disableAllHooks`
-or `env` that turns the hooks off (`HUSKY=0`, `GIT_CONFIG_*`, a `NODE_OPTIONS` preload). In
-`.agents/kit/config.json` it denies an edit that turns `ci` off, switches `profile` from `full` to
-`lite`, turns `rulesChangedTrailer` off, moves `staleness` or `referenceCheck` back to `warn`, or
-removes `claude-code`, `agy` or `codex` from `tools`. Its file rules
-cover Write and Edit calls only: a file that a shell command writes (a redirect, `sed -i`, `cp`) is not
-checked, and neither is a shell variable such as `PATH` or `GIT_EXEC_PATH` that changes which programs
-the hooks run. An agent that is determined to get around it can, for example by writing a script file
-and running it. The local git
-hooks run on the same machine as the agent, so a check that runs elsewhere is the real backstop. Set
-`"ci": "github"` in `.agents/kit/config.json` and run `sync`: it writes `.github/workflows/agent-docs.yml`,
-which runs `check --staged` on pull requests, plus the `Rules-Changed:` trailer rule over the pull request's commits and the spoke staleness report against its base. It becomes a gate only after three owner steps:
+The guard catches accidents by well-meaning agents. It is not a security boundary. The agent vendors say
+the same of their own command rules: Claude Code's
+[permissions docs](https://code.claude.com/docs/en/permissions) call argument-matching Bash rules fragile
+and say a deny rule "isn't a security boundary around the program", its
+[sandbox](https://code.claude.com/docs/en/sandboxing) does not run on native Windows, and Codex labels
+its prefix-matched [command rules](https://learn.chatgpt.com/docs/agent-configuration/rules) experimental.
+
+What it stops: creating a `CLAUDE.md`, growing `AGENTS.md` past its budget, editing kit-owned files, and
+skipping the git hooks. It reads `--no-verify`, `HUSKY=0`, `core.hooksPath`, substitutions, `eval`,
+heredocs fed to a shell and `NODE_OPTIONS` preloads in shell calls (a heredoc body is data only when a
+reader such as `cat`, `git`, `python` or `node` owns it). It denies writes to the git dir and to Claude
+settings that would set `disableAllHooks` or `env` that turns the hooks off (`HUSKY=0`, `GIT_CONFIG_*`, a
+`NODE_OPTIONS` preload). In `.agents/kit/config.json` it denies an edit that turns `ci` off, switches
+`profile` from `full` to `lite`, turns `rulesChangedTrailer` off, moves `staleness` or `referenceCheck`
+back to `warn`, or removes `claude-code`, `agy` or `codex` from `tools`.
+
+What it does not stop: its file rules cover Write and Edit calls only, so a file that a shell command
+writes (a redirect, `sed -i`, `cp`) is not checked, and neither is a shell variable such as `PATH` or
+`GIT_EXEC_PATH` that changes which programs the hooks run. An agent that is determined to get around it
+can, for example by writing a script file and running it. New deny rules are accepted only as fixes for
+accidents seen in real sessions ([Testing the guard](CONTRIBUTING.md#testing-the-guard)), not to chase
+deliberate evasion.
+
+## The CI gate
+
+The git hooks run on the same machine as the agent, so a check that runs elsewhere is the backstop. Set
+`"ci": "github"` in `.agents/kit/config.json` and run `sync`: it writes
+`.github/workflows/agent-docs.yml`, which runs `check --staged` on pull requests, plus the
+`Rules-Changed:` trailer rule over the pull request's commits and the spoke staleness report against its
+base. It becomes a gate only after three owner steps:
 
 1. Make the `agent-docs` check required in branch protection or a ruleset.
 2. Review changes to that workflow, `.agents/` and `.claude/` as code; a CODEOWNERS entry does it.
 3. Leave its action versions to kit upgrades: a Dependabot or Renovate bump of that file fails the check.
 
-The workflow runs the kit from the pull request itself, so it catches a skipped hook, not a pull request
-that also rewrites the kit or the workflow; step 2 covers that. The trailer rule (full profile, trailer rule on)
-and the staleness report run on pull requests only, not in merge-queue runs, whose squash commit can drop
-the pull request's trailers; staleness fails the check only under `"staleness": "strict"`, otherwise it
-prints.
+The gate catches the result of a skipped hook, not the act of skipping it. The workflow runs the kit from
+the pull request itself, so it does not catch a pull request that also rewrites the kit or the workflow;
+step 2 covers that for human review. An agent that can push and merge with the owner's credentials can
+still get past it: giving agents separate credentials that cannot merge is the step for anyone who needs
+that. The trailer rule (full profile, trailer rule on) and the staleness report run on pull requests
+only, not in merge-queue runs, whose squash commit can drop the pull request's trailers; staleness fails
+the check only under `"staleness": "strict"`, otherwise it prints.
 
-The git hooks and the guard fail open: an internal error in the kit allows the action instead of blocking
-your work. That is deliberate; a bug in a docs tool should never stop a commit. The CLI as CI runs it fails
-closed. A git hook that cannot find `node` skips with a warning when `"ci": "github"` (CI re-runs the
-checks, if the adopter makes that check required) and refuses the commit otherwise. A report that the guard can
-be bypassed is welcome, and we treat one that needs no deliberate evasion as a bug.
+## Failure modes
+
+- The git hooks and the guard fail open on an internal error (`kit/lib/entry.mjs`): a bug in the kit
+  allows the action instead of blocking your work, because a docs tool should never stop a commit.
+- The CLI as CI runs it (no `--hook`) fails closed, exit 1, so a kit crash never passes a required check.
+- A git hook that cannot find `node` skips with a warning when `"ci": "github"` (CI re-runs the checks,
+  if the adopter made that check required) and refuses the commit otherwise.
