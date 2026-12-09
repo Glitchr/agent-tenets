@@ -2,10 +2,10 @@ import './testkit.mjs';
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { writeFileSync, mkdirSync, mkdtempSync, existsSync, cpSync } from 'node:fs';
+import { writeFileSync, mkdirSync, mkdtempSync, existsSync, cpSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { makeRepo, cleanup } from './testkit.mjs';
 import { git } from '../../skills/agent-docs/kit/lib/git.mjs';
 import { readText } from '../../skills/agent-docs/kit/lib/fsio.mjs';
@@ -622,6 +622,34 @@ test('commit-msg --range: a commit that turns the trailer rule off while droppin
   const r = range(root, `${base}..HEAD`);
   assert.equal(r.code, 1, r.all);
   assert.match(r.err, /"trailer off and drop b"/); assert.match(r.err, /Never do B/);
+});
+/** Three commits (first, second, third) on a full-profile repo, cloned with --depth 2: the first is missing in the clone. */
+function shallowClone() {
+  const root = lawRepo(); const first = head(root);
+  put(root, 'n1.txt', 'x\n'); commitAll(root, 'second'); const second = head(root);
+  put(root, 'n2.txt', 'y\n'); commitAll(root, 'third'); const third = head(root);
+  const dir = mkdtempSync(join(tmpdir(), 'agent-docs-shallow-'));
+  const clone = join(dir, 'c');
+  git(root, ['clone', '-q', '--depth', '2', pathToFileURL(root).href, clone]);
+  return { clone, dir, first, second, third };
+}
+test('commit-msg --range and stale --base refuse a shallow clone, naming the fix', () => {
+  const { clone, dir, second, third } = shallowClone();
+  try {
+    const r = range(clone, `${second}..${third}`);
+    assert.equal(r.code, 1, r.all); assert.match(r.err, /shallow/); assert.match(r.err, /fetch-depth: 0/);
+    const s = cli(clone, 'stale', '--base', second);
+    assert.equal(s.code, 1, s.all); assert.match(s.err, /shallow/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+test('a range end missing from a shallow clone is reported as not a commit, not as shallow', () => {
+  const { clone, dir, first, third } = shallowClone();
+  try {
+    const r = range(clone, `${first}..${third}`);
+    assert.equal(r.code, 1, r.all); assert.match(r.err, /is not a commit in this checkout/); assert.doesNotMatch(r.err, /shallow/);
+    const s = cli(clone, 'stale', '--base', first);
+    assert.equal(s.code, 1, s.all); assert.match(s.err, /is not a commit in this checkout/); assert.doesNotMatch(s.err, /shallow/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 test('commit-msg --range and a msgfile together is a usage error naming --range', () => {
   const root = lawRepo();
