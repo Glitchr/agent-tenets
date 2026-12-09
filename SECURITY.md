@@ -67,11 +67,15 @@ deliberate evasion.
 
 The guard's config rules cover only `ci`, `profile`, `rulesChangedTrailer`, `staleness`, `referenceCheck` and `tools`,
 so an agent can still widen `referenceAllowlist` (for example `"**"`), raise a `budget` value or `lawLineMaxChars`, or add
-`vendored` entries in `config.json`. It can also create a `.husky/` directory, which changes which hook directory
-the kit owns. The check on `core.hooksPath` compares against the repo the guard is installed in, whatever
-directory the shell has changed into. Under the guard freeze these stay unfixed: owner review of `.agents/`
-changes (step 2 of [the CI gate](#the-ci-gate)) catches them, and the CI gate itself does not, because it
-judges a pull request with that pull request's own config.
+`vendored` entries in `config.json`. The CI gate does not catch these, because it judges a pull request with
+that pull request's own config; owner review of `.agents/` changes (step 2 of [the CI gate](#the-ci-gate)) does.
+An agent can also create a `.husky/` directory, which moves the kit's hook ownership from `.githooks/` to
+`.husky/` and lets it drop the `# agent-docs` line from `.githooks/*`. The CI gate's `check --staged` flags a
+`.husky/` directory whose hooks lack that line, and owner review of `.githooks/` and `.husky/` (step 2) covers
+the rest. The guard checks `core.hooksPath` against the repo it is installed in, whatever directory the shell
+has changed into, so a command run in a different repo is judged against the wrong repo's hooks and can be
+refused or allowed wrongly. That is local git config no review sees; the CI gate re-checks what the skipped
+hooks would have checked. Under the guard freeze these stay unfixed.
 
 ## The CI gate
 
@@ -82,7 +86,8 @@ The git hooks run on the same machine as the agent, so a check that runs elsewhe
 base. It becomes a gate only after three owner steps:
 
 1. Make the `agent-docs` check required in branch protection or a ruleset.
-2. Review changes to that workflow, `.agents/` and `.claude/` as code; a CODEOWNERS entry does it.
+2. Review changes to that workflow, `.agents/`, `.claude/` and the git hook directories (`.githooks/`,
+   `.husky/`) as code; a CODEOWNERS entry does it.
 3. Leave its action versions to kit upgrades: a Dependabot or Renovate bump of that file fails the check.
 
 The gate catches the result of a skipped hook, not the act of skipping it. The workflow runs the kit from

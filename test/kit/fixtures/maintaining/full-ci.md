@@ -69,7 +69,7 @@ Agents never bypass the git hooks (`--no-verify`, `HUSKY=0`, changing `core.hook
 It catches what the git hooks missed (a hook skipped by mistake, a contributor without Node), not a deliberate attacker: it reads the workflow and the kit from the pull request itself. Three owner steps make it a gate:
 
 1. Make the `agent-docs` check required in branch protection or a ruleset (pick it from the check list after its first run). Until then a red run does not block a merge.
-2. Review changes to `.github/workflows/agent-docs.yml` and `.agents/` as code; a CODEOWNERS entry does it.
+2. Review changes to `.github/workflows/agent-docs.yml`, `.agents/`, `.claude/` and the git hook directories (`.githooks/`, `.husky/`) as code; a CODEOWNERS entry does it.
 3. Leave its action versions to kit upgrades. A Dependabot or Renovate pull request that bumps them fails the check; list the file in Dependabot's `exclude-paths` for the github-actions ecosystem, or close those pull requests.
 
 Staleness fails the check only under `"staleness": "strict"`; otherwise it prints. `Docs-Reviewed:` trailers on the pull request's commits clear the CI report too.
