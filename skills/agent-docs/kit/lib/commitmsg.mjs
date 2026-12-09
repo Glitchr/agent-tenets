@@ -74,13 +74,21 @@ const LAW_INPUT = [/(^|\/)AGENTS\.md"?$/, /^"?\.agents\/kit\/config\.json"?$/];
  * --diff-merges=first-parent --root` whose changed paths include a law input: any AGENTS.md or the kit config.
  * The optional quote covers names git still quotes (such as ones with a tab); an extra match only costs time.
  */
+// A SHA-1 (40 hex) or SHA-256 (64 hex) object name.
+const OBJECT_NAME = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
+
 export function lawInputCommits(logText) {
   const found = new Set();
   for (const record of logText.split('\0')) {
     const [sha, ...paths] = record.split('\n');
-    if (/^[0-9a-f]{40}$/.test(sha) && paths.some((p) => LAW_INPUT.some((re) => re.test(p)))) found.add(sha);
+    if (OBJECT_NAME.test(sha) && paths.some((p) => LAW_INPUT.some((re) => re.test(p)))) found.add(sha);
   }
   return found;
+}
+
+/** Every commit that has a record in the same `git log` output, law input or not. */
+export function loggedCommits(logText) {
+  return new Set(logText.split('\0').map((r) => r.split('\n')[0]).filter((s) => OBJECT_NAME.test(s)));
 }
 
 /**
@@ -98,8 +106,18 @@ export function removedInRange(root, range, warn) {
   if (isShallow(root)) {
     throw new ConfigError('commit-msg --range: this checkout is a shallow clone, so the range cannot be judged; fetch full history (actions/checkout fetch-depth: 0)');
   }
-  const touching = lawInputCommits(git(root, ['-c', 'core.quotePath=false', 'log', '--format=%x00%H', '--name-only', '--no-renames', '--diff-merges=first-parent', '--root', range]));
+  const logText = git(root, ['-c', 'core.quotePath=false', 'log', '--format=%x00%H', '--name-only', '--no-renames', '--diff-merges=first-parent', '--root', range]);
+  const touching = lawInputCommits(logText);
+  const logged = loggedCommits(logText);
   const lines = git(root, ['rev-list', '--reverse', '--topo-order', '--parents', range]).split('\n').filter(Boolean);
+  // The filter may skip only commits it has read. A commit with no record (an object name or output format
+  // the parser does not know) fails the check instead of passing unexamined.
+  for (const line of lines) {
+    const sha = line.split(' ')[0];
+    if (!logged.has(sha)) {
+      throw new ConfigError(`commit-msg --range: could not read the changed paths of ${sha.slice(0, 7)} from git log; the range cannot be judged`);
+    }
+  }
   const cache = new Map(); // config text (null = missing file) -> parsed config or the ConfigError it threw
   const parse = (text) => {
     if (!cache.has(text)) {

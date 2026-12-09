@@ -31,10 +31,10 @@ function put(root, rel, text) {
  * needing husky 9 fidelity should set up .husky/_ itself); `kit` installs every shipped kit file
  * into .agents/kit/ plus a MANIFEST (VERSION is a shipped file).
  */
-export function makeRepo(files, { commit = true, husky = false, kit = false } = {}) {
+export function makeRepo(files, { commit = true, husky = false, kit = false, objectFormat = null } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'agent-docs-'));
   created.push(root);
-  run(root, ['init', '-q']);
+  run(root, objectFormat ? ['init', '-q', `--object-format=${objectFormat}`] : ['init', '-q']);
   for (const [k, v] of [['user.name', 'Test'], ['user.email', 'test@example.com'],
     ['commit.gpgsign', 'false'], ['core.autocrlf', 'false'],
     // Windows behaves as filemode=false; pin it so a POSIX run records the same 100644 a Windows run does.

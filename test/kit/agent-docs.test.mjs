@@ -624,6 +624,18 @@ test('commit-msg --range: a commit that turns the trailer rule off while droppin
   assert.equal(r.code, 1, r.all);
   assert.match(r.err, /"trailer off and drop b"/); assert.match(r.err, /Never do B/);
 });
+test('commit-msg --range: a SHA-256 repository is judged, not skipped', (t) => {
+  let root;
+  try {
+    root = makeRepo({ 'AGENTS.md': lawHub(LAW_A, LAW_B), '.agents/kit/config.json': CFG }, { kit: true, objectFormat: 'sha256' });
+  } catch { t.skip('this git cannot create a SHA-256 repository'); return; }
+  const base = head(root);
+  assert.equal(base.length, 64);
+  put(root, 'AGENTS.md', lawHub(LAW_A)); commitAll(root, 'drop b');
+  const r = range(root, `${base}..HEAD`);
+  assert.equal(r.code, 1, r.all);
+  assert.match(r.err, /"drop b"/); assert.match(r.err, /Never do B/);
+});
 /** Three commits (first, second, third) on a full-profile repo, cloned with --depth 2: the first is missing in the clone. */
 function shallowClone() {
   const root = lawRepo(); const first = head(root);
