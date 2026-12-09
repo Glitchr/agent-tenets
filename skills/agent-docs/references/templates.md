@@ -35,6 +35,10 @@ report stays out of your main context until it returns.
 
 ## Spoke doc skeleton (`docs/architecture/<domain>.md`)
 
+The sections below are a default, not a form: rename, merge or drop them to fit the subsystem. Keep the
+core: the what-this-is line, how it works, and gotchas. A spoke states the present; corrections to the old
+docs go in the restructure's commit or pull-request description, not in a section of the spoke.
+
 The `covers:` globs name the source files the doc describes. On push, the kit reports a spoke whose
 globs match a changed file when the spoke itself did not change, and check K8 warns when `covers:` is
 missing.
@@ -74,11 +78,6 @@ APIs, CLI commands, file formats, whatever applies. Omit if none.>
 ## Status / not yet built (if relevant)
 
 <What is shipped vs operator-gated vs deferred.>
-
-## Drift fixed vs old docs
-
-<What the old docs got wrong, stale or missing, now corrected here. This is the audit trail. Check K5
-skips this section, so it may name retired files and functions.>
 ```
 
 ## Hub skeleton (`AGENTS.md`)
