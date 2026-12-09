@@ -14,6 +14,7 @@ import {
 import { frontmatter } from './lib/text.mjs';
 import { staleSpokes } from './lib/stale.mjs';
 import { removedByCommit, removedInRange, hasRulesChanged } from './lib/commitmsg.mjs';
+import { ConfigError } from './lib/errors.mjs';
 import { versionNotice } from './lib/versionnotice.mjs';
 import { planSync, applySync } from './lib/sync.mjs';
 import { runChecks } from './lib/checks.mjs';
@@ -37,6 +38,7 @@ function parseArgs(argv) {
     else if (rest[i] === '--fix') opts.fix = true;
     else if (rest[i] === '--hook') opts.hook = true;
     else if (command === 'commit-msg' && rest[i] === '--range' && rest[i + 1]) opts.range = rest[++i];
+    else if (command === 'stale' && rest[i] === '--base' && rest[i + 1]) opts.base = rest[++i];
     else if (rest[i] === '--skill' && rest[i + 1]) opts.skill = resolve(rest[++i]);
     else return null;
   }
@@ -121,7 +123,13 @@ const SPOKE_DOCS = /^docs\/.+\.md$/;
 /** Print the spokes whose covered code changed in the branch range without a doc change or review. */
 function stale(root, config, opts, io) {
   if (config.profile === 'lite') return 0;
-  let range = upstreamRange(root);
+  let range = null;
+  if (opts.base) {
+    try { git(root, ['rev-parse', '-q', '--verify', `${opts.base}^{commit}`]); } catch {
+      throw new ConfigError(`stale --base: ${opts.base} is not a commit in this checkout; fetch full history (actions/checkout fetch-depth: 0)`);
+    }
+    range = `${opts.base}..HEAD`;
+  } else range = upstreamRange(root);
   if (!range) {
     try { git(root, ['rev-parse', '--verify', '-q', 'origin/HEAD']); range = 'origin/HEAD..HEAD'; } catch { /* none */ }
   }

@@ -625,3 +625,33 @@ test('commit-msg --range with "a...b" is a usage error naming --range', () => {
   const r = range(root, 'HEAD...HEAD');
   assert.equal(r.code, 2); assert.match(r.err, /--range <A>\.\.<B>/);
 });
+
+test('stale --base: a covered change since the base is listed with no upstream', () => {
+  const root = makeRepo({ 'AGENTS.md': HUB, 'docs/architecture/db.md': '---\ncovers: ["supabase/**"]\n---\n# DB\n', 'supabase/x.sql': 'select 1;\n' }, { kit: true });
+  const base = git(root, ['rev-parse', 'HEAD']).trim();
+  touchSql(root);
+  const r = cli(root, 'stale', '--base', base);
+  assert.equal(r.code, 0, r.all); assert.match(r.out, /docs\/architecture\/db\.md/);
+});
+test('stale --base with staleness strict exits 1', () => {
+  const root = makeRepo({ 'AGENTS.md': HUB, 'docs/architecture/db.md': '---\ncovers: ["supabase/**"]\n---\n# DB\n', 'supabase/x.sql': 'select 1;\n', '.agents/kit/config.json': JSON.stringify({ staleness: 'strict' }) }, { kit: true });
+  const base = git(root, ['rev-parse', 'HEAD']).trim();
+  touchSql(root);
+  assert.equal(cli(root, 'stale', '--base', base).code, 1);
+});
+test('stale --base: an unknown ref exits non-zero and names it', () => {
+  const root = staleRepo();
+  const r = cli(root, 'stale', '--base', 'nope');
+  assert.notEqual(r.code, 0); assert.match(r.err, /nope/);
+});
+test('stale --base wins over the upstream', () => {
+  const root = staleRepo();
+  const before = git(root, ['rev-parse', 'HEAD']).trim();
+  touchSql(root);
+  git(root, ['branch', '-qf', 'base', 'HEAD']);          // upstream now level with HEAD
+  const r = cli(root, 'stale', '--base', before);
+  assert.match(r.out, /db\.md/);
+});
+test('--base is not accepted by check', () => {
+  assert.equal(cli(staleRepo(), 'check', '--base', 'HEAD').code, 2);
+});
