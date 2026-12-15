@@ -2,7 +2,7 @@
   "timeoutMs": 600000,
   "agents": {
     "claude": { "model": "claude-sonnet-5-5", "effort": "medium", "tools": ["Read", "Edit", "Write", "Glob", "Grep"] },
-    "agy": { "model": null }
+    "agy": { "model": "claude-sonnet-5-5-medium" }
   },
   "tasks": [
     {

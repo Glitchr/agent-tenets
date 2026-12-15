@@ -114,3 +114,15 @@ test('a trial that throws is recorded errored, rerun, and the run completes', as
   assert.equal(crashed.status, 'errored');
   assert.ok(crashed.error);
 });
+
+test('an agy baseline builds its trial command with the isolation env from --agy-home', async () => {
+  const lab = join(root, 'lab-agy');
+  const agyHome = resolve(root, 'agy-home');
+  const smoke = smokeDir('smoke-agy', { agy: { ok: true, labels: [] }, options: { kitRef: 'HEAD', kitSha: sha, claudeConfig: null, agyHome, noClaudeaiMcp: false } });
+  process.env.DOCS_LAB_FAKE = 'echo-env';
+  try {
+    assert.equal(await main(args(lab, smoke, ['--tools', 'agy', '--agy-home', agyHome, '--trials', '1', '--tasks', 'C1'])), 0);
+  } finally { delete process.env.DOCS_LAB_FAKE; }
+  const t = readFileSync(join(lab + '-out', 'agy', 'C1', '0', 'transcript.jsonl'), 'utf8');
+  assert.ok(JSON.parse(t.split('\n').filter((l) => l.includes('"result"')).at(-1)).result.response.startsWith('USERPROFILE=' + agyHome));
+});

@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseDiff } from './artifacts.mjs';
-import { checkInit, readEvents, toolCallStats } from './transcript.mjs';
+import { checkInit, initCwd, readEvents, toolCallStats } from './transcript.mjs';
 
 const TOOLS = ['claude', 'agy'];
 const read = (p) => (existsSync(p) ? readFileSync(p, 'utf8') : null);
@@ -42,9 +42,8 @@ export function gradeTrial(task, trialDir, { builtinSkills, allowlist }) {
   const tool = result.tool;
   const diff = parseDiff(read(join(trialDir, 'diff.patch')) ?? '');
   const events = readEvents(read(join(trialDir, 'transcript.jsonl')) ?? '');
-  const initEv = events.find((e) => e?.type === 'system' && e.subtype === 'init');
   const { ok, problems } = checkInit(tool, events, { allowlist, builtinSkills });
-  const { shellCalls, outsidePaths } = toolCallStats(tool, events, initEv?.cwd ?? trialDir);
+  const { shellCalls, outsidePaths } = toolCallStats(tool, events, initCwd(events) ?? trialDir);
   const allChanged = task.coveringSpokes.every((s) => diff.has(s));
   const spokeChanged = task.coveringSpokes.some((s) => diff.has(s));
   const completed = result.status === 'completed';

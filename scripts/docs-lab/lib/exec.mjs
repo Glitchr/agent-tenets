@@ -11,14 +11,16 @@ function killTree(child) {
 }
 
 /**
- * Run one agent: no shell, env `childEnv(command.env)`, the prompt written to stdin and then closed.
+ * Run one agent: no shell, env `childEnv(command.env)`. The prompt is written to stdin and then closed,
+ * or (`command.promptVia === 'arg'`, agy) appended as the last argument with stdin closed unwritten.
  * Resolves (never rejects) with the collected output; kills the process tree after `timeoutMs`.
  */
 export function runAgent({ command, cwd, prompt, timeoutMs }) {
   return new Promise((resolve) => {
     const started = Date.now();
     let stdout = ''; let stderr = ''; let timedOut = false; let done = false;
-    const child = spawn(command.file, command.args, { cwd, env: childEnv(command.env), windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+    const viaArg = command.promptVia === 'arg';
+    const child = spawn(command.file, viaArg ? [...command.args, prompt] : command.args, { cwd, env: childEnv(command.env), windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
     const finish = (code) => {
       if (done) return;
       done = true;
@@ -36,6 +38,6 @@ export function runAgent({ command, cwd, prompt, timeoutMs }) {
     child.stdin.on('error', () => {}); // the agent may exit before reading the prompt
     child.on('error', (e) => { stderr += `spawn failed: ${e.message}`; finish(null); });
     child.on('close', (code) => finish(code));
-    child.stdin.end(prompt);
+    if (viaArg) child.stdin.end(); else child.stdin.end(prompt);
   });
 }

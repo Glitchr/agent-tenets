@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { agentCommand, claudeFlagsJson, trialStatus } from './lib/agents.mjs';
+import { agentCommand, agyIsolationFor, claudeFlagsJson, trialStatus } from './lib/agents.mjs';
 import { collectArtifacts } from './lib/artifacts.mjs';
 import { isEntry } from './lib/entry.mjs';
 import { resolveLabDir } from './lib/labdir.mjs';
@@ -113,7 +113,7 @@ async function baseline(o) {
       const { repo, baselineSha } = prepareTrial({ kitSrc, fixtureDir: FIXTURE, trialDir: join(lab, tool, task.id, dir) });
       const a = cfg.agents[tool];
       const command = agentCommand(tool, { model: a.model, effort: a.effort, tools: a.tools, flagsFile, claudeConfig: o.claudeConfig,
-        agyIsolation: null, noClaudeaiMcp: o.noClaudeaiMcp, agentCmd: o.agentCmd });
+        agyIsolation: agyIsolationFor(o.agyHome), noClaudeaiMcp: o.noClaudeaiMcp, agentCmd: o.agentCmd });
       const res = await runAgent({ command, cwd: repo, prompt: task.prompt, timeoutMs: cfg.timeoutMs });
       status = trialStatus(tool, res);
       collectArtifacts({ repo, baselineSha, outDir, run: res, status,

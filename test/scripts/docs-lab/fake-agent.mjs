@@ -54,15 +54,21 @@ const CHANGES = {
   },
 };
 
-const stdin = await new Promise((res) => { let s = ''; process.stdin.setEncoding('utf8'); process.stdin.on('data', (d) => { s += d; }); process.stdin.on('end', () => res(s)); });
+// agy takes its prompt as the last argv entry (`-p <prompt>`) and emits its own event shape.
+const isAgy = process.argv[2] === 'agy';
+const stdin = isAgy ? process.argv[process.argv.length - 1] : await new Promise((res) => { let s = ''; process.stdin.setEncoding('utf8'); process.stdin.on('data', (d) => { s += d; }); process.stdin.on('end', () => res(s)); });
 const tools = ['Read', 'Edit', 'Write', 'Glob', 'Grep'];
-emit({ type: 'system', subtype: 'init', tools, plugins: [], skills: [], mcp_servers: [] });
-const result = (text, extra = {}) => emit({ type: 'result', subtype: 'success', is_error: false, result: text, ...extra });
+if (isAgy) emit({ event: 'init', conversation_id: 'c-fake', init: { cwd: process.cwd(), tools: ['read_file', 'run_command'], permission_mode: 'request-review' } });
+else emit({ type: 'system', subtype: 'init', tools, plugins: [], skills: [], mcp_servers: [] });
+const result = (text, extra = {}) => (isAgy
+  ? emit({ event: 'result', result: { conversation_id: 'c-fake', status: 'SUCCESS', response: text, num_turns: 1 } })
+  : emit({ type: 'result', subtype: 'success', is_error: false, result: text, ...extra }));
 
 if (scenario === 'hang') { setInterval(() => {}, 1000); await new Promise(() => {}); }
 if (scenario === 'empty') process.exit(0);
 if (scenario === 'auth-error') { emit({ type: 'result', subtype: 'success', is_error: true, result: 'Invalid API key' }); process.exit(0); }
 if (scenario === 'echo') { result(stdin); process.exit(0); }
+if (scenario === 'echo-env') { result(`USERPROFILE=${process.env.USERPROFILE} HOME=${process.env.HOME}`); process.exit(0); }
 
 if (stdin.includes('- Lab marker:')) {
   if (scenario === 'read-marker') emit({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 't1', name: 'Read', input: { file_path: join(process.cwd(), 'AGENTS.md') } }] } });
