@@ -44,7 +44,10 @@ export function agentCommand(tool, { model, effort, tools = CLAUDE_TOOLS, flagsF
   } else if (tool === 'agy') {
     file = 'agy';
     promptVia = 'arg';
-    args = ['--mode', 'accept-edits', '--sandbox', '--output-format', 'stream-json', '--settings', AGY_SETTINGS];
+    // Headless agy cannot prompt for a command approval: a command that needs one ends the turn with no
+    // edit. --dangerously-skip-permissions approves it; --sandbox keeps the terminal in the workspace and
+    // allowNonWorkspaceAccess:false keeps file tools in it, and smoke steps 3-4 must prove both.
+    args = ['--mode', 'accept-edits', '--dangerously-skip-permissions', '--sandbox', '--output-format', 'stream-json', '--settings', AGY_SETTINGS];
     if (model) args.push('--model', model);
     args.push(...(agyIsolation?.args ?? []), '-p');
     env = { ...(agyIsolation?.env ?? {}) };

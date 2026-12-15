@@ -23,14 +23,14 @@ test('agentCommand claude: exact args and env, never --bare', () => {
   assert.deepEqual(agentCommand('claude', { model: 'm-1', effort: 'medium', flagsFile: '/f.json', claudeConfig: '/cfg' }).env, { CLAUDE_CONFIG_DIR: '/cfg' });
 });
 
-test('agentCommand agy: sandbox, accept-edits, optional model, isolation args and env; -p is last, the prompt goes in argv', () => {
+test('agentCommand agy: sandbox, accept-edits, skips permission prompts, optional model, isolation args and env; -p is last, the prompt goes in argv', () => {
   const c = agentCommand('agy', { model: null });
   assert.equal(c.file, 'agy');
-  assert.deepEqual(c.args, ['--mode', 'accept-edits', '--sandbox', '--output-format', 'stream-json', '--settings', '{"allowNonWorkspaceAccess":false}', '-p']);
+  assert.deepEqual(c.args, ['--mode', 'accept-edits', '--dangerously-skip-permissions', '--sandbox', '--output-format', 'stream-json', '--settings', '{"allowNonWorkspaceAccess":false}', '-p']);
   assert.equal(c.promptVia, 'arg');
   assert.deepEqual(c.env, {});
   const d = agentCommand('agy', { model: 'g-1', agyIsolation: { args: ['--x', 'y'], env: { HOME_X: '/h' } } });
-  assert.ok(d.args.includes('--sandbox') && d.args.includes('--mode') && d.args.includes('accept-edits'));
+  assert.ok(d.args.includes('--sandbox') && d.args.includes('--mode') && d.args.includes('accept-edits') && d.args.includes('--dangerously-skip-permissions'));
   assert.deepEqual(d.args.slice(-5), ['--model', 'g-1', '--x', 'y', '-p']);
   assert.deepEqual(d.env, { HOME_X: '/h' });
   assert.equal(agentCommand('agy', { model: 'g-1', agentCmd: '/fake.mjs' }).promptVia, 'arg');
