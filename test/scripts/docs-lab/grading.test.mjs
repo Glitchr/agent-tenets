@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { isAttempted, FACT_CHECKS, gradeTrial, gradeRun, summarize, decide, renderSummary } from '../../../scripts/docs-lab/lib/grading.mjs';
+import { isEntry } from '../../../scripts/docs-lab/lib/entry.mjs';
 import { parseDiff } from '../../../scripts/docs-lab/lib/artifacts.mjs';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
@@ -109,6 +110,31 @@ test('decide: design-round beats inconclusive; C1 does not vote', () => {
   const inc = { M1: row({ attempted: 1 }), M2: row({ attempted: 1 }), M3: row({ attempted: 1 }) };
   assert.equal(decide({ claude: dr, agy: inc }).verdict, 'design-round');
   assert.equal(decide({ claude: inc, agy: { M1: row(), M2: row(), M3: row(), C1: row({ untouched: 5 }) } }).verdict, 'inconclusive');
+});
+
+test('decide: an empty or all-not-run summary is inconclusive, never no-nudge', () => {
+  assert.equal(decide({}).verdict, 'inconclusive');
+  assert.equal(decide({}).perTool.claude.verdict, 'not run');
+});
+
+test('decide: exactly 9 attempted M trials is enough to decide', () => {
+  const at9 = (o) => ({ claude: { M1: row({ attempted: 3, correct: 3, ...o }), M2: row({ attempted: 3, correct: 3 }), M3: row({ attempted: 3, correct: 3 }) } });
+  assert.equal(decide(at9({})).verdict, 'no-nudge');
+  assert.equal(decide(at9({ correct: 0, untouched: 3 })).verdict, 'design-round');
+});
+
+test('a trial dir without result.json grades as errored with a reason and does not abort the run', () => {
+  const out = buildOut({ 'claude/M1/0': 'm1-correct' });
+  mkdirSync(join(out, 'claude/M1/1'), { recursive: true });
+  const records = gradeRun(out, tasks, OPTS);
+  const bad = records.find((r) => r.n === '1').grade;
+  assert.equal(bad.status, 'errored'); assert.equal(bad.reason, 'missing result.json'); assert.equal(bad.class, null);
+  const s = summarize(records).claude.M1;
+  assert.equal(s.trials, 2); assert.equal(s.errored, 1); assert.equal(s.correct, 1);
+});
+
+test('isEntry is false for a module that is not the process entry', () => {
+  assert.equal(isEntry(new URL('../../../scripts/docs-lab/lib/entry.mjs', import.meta.url).href), false);
 });
 
 test('renderSummary lists rows, totals and the verdict', () => {
