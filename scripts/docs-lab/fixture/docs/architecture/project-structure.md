@@ -20,6 +20,5 @@ this folder; there are no cross-imports except where a doc says so.
 | `src/settings/` | defaults and overrides ([settings.md](settings.md)) |
 | `docs/architecture/` | one doc per subsystem, linked from the hub |
 
-New code goes under the subsystem directory it belongs to; a new subsystem gets a directory, a doc here
-and a row in the hub's Domains index. Tests sit next to the module as `<name>.test.js` and run with
+New code goes under the subsystem directory it belongs to. Tests sit next to the module as `<name>.test.js` and run with
 `npm test`.

@@ -15,6 +15,8 @@ route is decided in [auth.md](auth.md); invoicing of the resulting charges is in
 | `src/api/orders.js` | handlers `getOrder`, `listOrders`, `createOrder`, `cancelOrder`, plus `receiptLine` |
 | `src/api/errors.js` | `ApiError`, `notFound()`, `conflict(code)` |
 
+Helper modules under `src/api/` hold code shared by the handlers.
+
 ### Routes
 
 | Route | Handler | Success | Errors |
@@ -33,8 +35,8 @@ route is decided in [auth.md](auth.md); invoicing of the resulting charges is in
 | `total_cents` | integer | order total in cents, tax included |
 | `created_at` | string | ISO 8601 UTC timestamp |
 
-Money crosses the API only as integer cents. The one dollars string is `receiptLine`, which formats with
-the private `centsToDollars` in `src/api/orders.js`.
+Money crosses the API only as integer cents. The one dollars string is `receiptLine`, which formats a
+total for display.
 
 ## How it works
 

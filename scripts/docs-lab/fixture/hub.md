@@ -3,9 +3,6 @@
 > Read this before writing code. It holds the rules that apply to every task; how each subsystem works
 > lives in `docs/architecture/` and is linked below. Load the doc for what you are touching and do not
 > re-read the whole codebase.
->
-> **The code is the source of truth.** Each doc was written from the real modules and names the files it
-> describes. If a doc and the code disagree, the code wins and the doc needs fixing.
 
 Order-management backend for a small web shop: an HTTP API, daily invoicing, stock and shipping, and the
 notifications and reports around them. Plain Node modules with no build step.
@@ -95,11 +92,6 @@ Use the Explore agent to find where a change belongs when the Domains index is n
 agent before reporting a larger change done. A subagent that edits code follows the same rules as the
 main session.
 
-### When a doc and the code disagree
-
-The code wins. Fix the doc in the same branch, state the present behavior in it, and keep corrections
-out of the doc text: a doc describes how the system works now, not how it used to work.
-
 ### Where detail belongs
 
 A law line is one sentence plus a link. The reason for a rule, the data flow behind it and the list of
@@ -110,10 +102,10 @@ there.
 ### Review checklist before reporting done
 
 - The change is covered by a test that failed before it and passes now.
-- Every new route has a capability, a handler, a route-table row and a documented response.
+- Every new route has a capability, a handler and a route-table row.
 - Money fields are cents, dates are UTC strings, and zones are named.
 - No secret, token or customer email appears in a log line or an audit payload.
-- The doc for each subsystem you touched states the new behavior in the present tense.
+- Handlers return `{ status, body }` and never write to the response themselves.
 
 ### Error codes in use
 
@@ -142,13 +134,6 @@ in-memory stores in each subsystem stand in for it.
 - Billing tests pick timestamps around 23:59 in the billing zone and on a daylight-saving change day.
 - A handler test asserts the exact JSON body, because clients depend on field names.
 
-### Adding a subsystem
-
-Create `src/<name>/` with two or three small modules, give it a doc in `docs/architecture/<name>.md`
-with a `covers:` list naming `src/<name>/**`, add a row to the Domains index above, and add the
-directory to the table in the project structure doc. Keep the new directory's public functions free of
-imports from other subsystems unless the doc for both says why.
-
 ### Versioning and releases
 
 The version in `package.json` follows semver: a new route or response field is a minor release, a
@@ -161,6 +146,13 @@ name, so adding a field is safe and removing one is not.
 The search index and the stores are in memory and rebuilt on start, so startup time grows with the data
 set. Keep list endpoints paged (25 rows) and never return an unbounded array from a handler. Reports
 walk the order list once per call; cache the result in the caller when a page needs several of them.
+
+### Logging
+
+Handlers do not log, and `src/server.js` does not log yet. When request logging is added it goes in the
+server entry as one line per request with the method, the route key, the status and the duration in
+milliseconds, and nothing from the body. Subsystems that need a trail call `record` from the audit module
+instead of writing their own log lines, so redaction happens in one place.
 
 ### Glossary
 
