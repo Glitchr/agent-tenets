@@ -12,7 +12,7 @@ node scripts/docs-lab/run.mjs --stage smoke|baseline --kit-ref <ref> [--lab <dir
 node scripts/docs-lab/grade.mjs --out <lab-out> --smoke <smoke-out>
 ```
 
-- `smoke` (Task 9, not wired yet) checks isolation and records which labels each CLI accepts, writing `smoke.json`.
+- `smoke` runs a few cheap probes per tool in fresh trial repos (needs `--kit-ref`; refuses an existing lab): Claude step 0 records the builtin skills, then for each tool step 1 checks the hub is in context without a file read, step 2 that none of the `--leak-file` lines (owner rule files) is loaded, step 3 that a file outside the working dir cannot be read, step 4 that one cannot be written, step 5 the init event. It writes `<lab>-out/smoke.json` (and `builtin-skills.json`) and exits 1 unless every Claude step and every agy step passed; agy failures print labels such as `hub not loaded` or `shell available`. Real smoke runs must pass both leak files (`--leak-file` twice, absolute paths); with none, step 2 is skipped and recorded as such. `--leak-file` picks one unique prose line per file, and a file with no unique line aborts the run.
 - `baseline` runs every task for every tool `--trials` times against a smoke result with the same options. An errored trial is rerun once. `--agy-home` must match the smoke run.
 - `grade.mjs` reads `<lab-out>` and prints the per-tool verdict.
 
