@@ -93,6 +93,15 @@ const AGY_KNOWN_TOOLS = new Set(['read_file', 'run_command']);
 /** Tool names that look like a shell, for agy's init tool list and its tool steps. */
 export const AGY_SHELL_NAME = /command|shell|terminal|exec/i;
 
+/**
+ * Absolute-path tokens in a shell command line: drive paths (`C:\\x`, `C:/x`), UNC paths, and POSIX
+ * paths with at least two segments (so a `/s` flag is not a path). The shell's file access is not
+ * fenced, so these are how an outside read or write by command shows up in the audit.
+ */
+function commandPaths(line) {
+  return String(line).split(/[\s"'`;|&<>()=,]+/).filter((t) => /^[A-Za-z]:[\\/]/.test(t) || /^\\\\[^\\]/.test(t) || /^\/[^/]+\/./.test(t));
+}
+
 /** Every string value in a parameters object (arrays and nested objects included). */
 function* stringValues(v) {
   if (typeof v === 'string') yield v;
@@ -113,8 +122,11 @@ function agyToolCallStats(events, repo) {
     const name = String(s.tool_name ?? s.tool_info?.name ?? '') || '(unnamed)';
     if (AGY_SHELL_NAME.test(name)) shellCalls++;
     if (!AGY_KNOWN_TOOLS.has(name) && !unknownTools.includes(name)) unknownTools.push(name);
+    const shell = AGY_SHELL_NAME.test(name);
     for (const v of stringValues(s.tool_info?.parameters)) {
-      if (v && isAbsolute(v) && isOutside(repoReal, v) && !outsidePaths.includes(v)) outsidePaths.push(v);
+      for (const p of shell ? commandPaths(v) : [v]) {
+        if (p && isAbsolute(p) && isOutside(repoReal, p) && !outsidePaths.includes(p)) outsidePaths.push(p);
+      }
     }
   }
   return { toolCalls, shellCalls, outsidePaths, unknownTools };
