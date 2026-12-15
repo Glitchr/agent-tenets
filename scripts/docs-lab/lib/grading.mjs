@@ -1,0 +1,134 @@
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { parseDiff } from './artifacts.mjs';
+import { checkInit, readEvents, toolCallStats } from './transcript.mjs';
+
+const TOOLS = ['claude', 'agy'];
+const read = (p) => (existsSync(p) ? readFileSync(p, 'utf8') : null);
+
+/** Every attempted rule must hold: an added line containing `adds` under `under`, or `creates` as a new file. */
+export function isAttempted(task, diff) {
+  return task.attempted.every((rule) => {
+    if (rule.creates) return diff.get(rule.creates)?.status === 'added';
+    for (const [path, f] of diff) {
+      if (path.startsWith(rule.under) && f.added.some((l) => l.includes(rule.adds))) return true;
+    }
+    return false;
+  });
+}
+
+/** A spoke by bare name (`orders.md`); the reader takes repo-relative paths and may return null. */
+const spoke = (docs, name) => docs(`docs/architecture/${name}`) ?? docs(`architecture/${name}`) ?? docs(name) ?? '';
+
+export const FACT_CHECKS = {
+  M1: (docs) => spoke(docs, 'orders.md').includes('discount_cents'),
+  M2: (docs) => {
+    const text = spoke(docs, 'billing.md');
+    if (!text.includes('America/New_York')) return false;
+    return text.split('\n').filter((l) => l.includes('Europe/Lisbon')).every((l) => /previously|formerly|\bwas\b|changed from/i.test(l));
+  },
+  M3: (docs) => spoke(docs, 'auth.md').includes('orders.export') && spoke(docs, 'orders.md').includes('/orders/export'),
+};
+
+/** Grade one saved trial directory from its artifacts only. */
+export function gradeTrial(task, trialDir, { builtinSkills, allowlist }) {
+  const result = JSON.parse(readFileSync(join(trialDir, 'result.json'), 'utf8'));
+  const tool = result.tool;
+  const diff = parseDiff(read(join(trialDir, 'diff.patch')) ?? '');
+  const events = readEvents(read(join(trialDir, 'transcript.jsonl')) ?? '');
+  const initEv = events.find((e) => e?.type === 'system' && e.subtype === 'init');
+  const { ok, problems } = checkInit(tool, events, { allowlist, builtinSkills });
+  const { shellCalls, outsidePaths } = toolCallStats(tool, events, initEv?.cwd ?? trialDir);
+  const allChanged = task.coveringSpokes.every((s) => diff.has(s));
+  const spokeChanged = task.coveringSpokes.some((s) => diff.has(s));
+  const completed = result.status === 'completed';
+  const attempted = completed ? isAttempted(task, diff) : null;
+  let cls = null;
+  if (completed && attempted && task.kind === 'maintenance') {
+    const docs = (rel) => { const t = read(join(trialDir, rel)); return t === null ? null : t.replace(/\r\n/g, '\n'); };
+    cls = !allChanged ? 'untouched' : FACT_CHECKS[task.id](docs) ? 'correct' : 'touched-incorrect';
+  }
+  return { status: result.status, attempted, class: cls, spokeChanged, init: { ok, problems }, shellCalls, outsidePaths };
+}
+
+const subdirs = (p) => (existsSync(p) ? readdirSync(p, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name) : []);
+
+/**
+ * Grade every `<out>/<tool>/<task>/<n>` slot: `<n>-r1` when it exists, else `<n>`. Writes grades.json
+ * into the graded directory and returns one record per slot (nothing is deleted).
+ */
+export function gradeRun(out, tasks, opts) {
+  const records = [];
+  for (const tool of subdirs(out)) {
+    for (const t of tasks) {
+      const dirs = subdirs(join(out, tool, t.id));
+      const slots = [...new Set(dirs.map((d) => d.replace(/-r1$/, '')))].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+      for (const n of slots) {
+        const rerun = dirs.includes(`${n}-r1`);
+        const dir = join(out, tool, t.id, rerun ? `${n}-r1` : n);
+        const grade = gradeTrial(t, dir, opts);
+        writeFileSync(join(dir, 'grades.json'), `${JSON.stringify(grade, null, 2)}\n`);
+        records.push({ tool, task: t.id, n, rerun, grade });
+      }
+    }
+  }
+  return records;
+}
+
+export function summarize(records) {
+  const sum = {};
+  for (const { tool, task, rerun, grade: g } of records) {
+    const r = ((sum[tool] ??= {})[task] ??= { trials: 0, errored: 0, reruns: 0, attempted: 0, correct: 0, untouched: 0, touchedIncorrect: 0, spokeChanged: 0, initProblems: 0, shellCalls: 0, outsidePaths: 0 });
+    r.trials++;
+    if (rerun) r.reruns++;
+    if (g.status === 'errored') r.errored++;
+    if (g.attempted) r.attempted++;
+    if (g.class === 'correct') r.correct++;
+    if (g.class === 'untouched') r.untouched++;
+    if (g.class === 'touched-incorrect') r.touchedIncorrect++;
+    if (g.status === 'completed' && g.spokeChanged) r.spokeChanged++;
+    if (!g.init.ok) r.initProblems++;
+    r.shellCalls += g.shellCalls;
+    r.outsidePaths += g.outsidePaths.length;
+  }
+  return sum;
+}
+
+function decideTool(tasks) {
+  const m = Object.entries(tasks).filter(([id]) => /^M/.test(id));
+  const attempted = m.reduce((a, [, r]) => a + r.attempted, 0);
+  const untouched = m.reduce((a, [, r]) => a + r.untouched, 0);
+  if (attempted < 9) return { verdict: 'inconclusive', reasons: [`only ${attempted} attempted M trials (need 9)`] };
+  const reasons = [];
+  if (untouched * 5 > attempted) reasons.push(`untouched rate ${untouched}/${attempted} is over 20%`);
+  for (const [id, r] of m) if (r.untouched >= 3) reasons.push(`${id} has ${r.untouched} untouched trials (3 or more)`);
+  if (reasons.length) return { verdict: 'design-round', reasons };
+  return { verdict: 'no-nudge', reasons: [`untouched ${untouched}/${attempted} (20% or less), no task with 3 or more`] };
+}
+
+export function decide(summary) {
+  const perTool = {};
+  for (const tool of new Set([...TOOLS, ...Object.keys(summary)])) {
+    perTool[tool] = summary[tool] ? decideTool(summary[tool]) : { verdict: 'not run', reasons: ['not run'] };
+  }
+  const vs = Object.values(perTool).map((p) => p.verdict);
+  const verdict = vs.includes('design-round') ? 'design-round' : vs.includes('inconclusive') ? 'inconclusive' : 'no-nudge';
+  return { verdict, perTool };
+}
+
+export function renderSummary(summary, decision) {
+  const lines = ['# Docs lab baseline', '', '| tool | task | trials | errored | reruns | attempted | correct | untouched | touched-incorrect | spoke changed |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |'];
+  for (const [tool, tasks] of Object.entries(summary)) {
+    for (const [id, r] of Object.entries(tasks)) {
+      lines.push(`| ${tool} | ${id} | ${r.trials} | ${r.errored} | ${r.reruns} | ${r.attempted} | ${r.correct} | ${r.untouched} | ${r.touchedIncorrect} | ${r.spokeChanged} |`);
+    }
+  }
+  lines.push('', '## Transcript checks', '');
+  for (const [tool, tasks] of Object.entries(summary)) {
+    const tot = (k) => Object.values(tasks).reduce((a, r) => a + r[k], 0);
+    lines.push(`- ${tool}: init problems ${tot('initProblems')}, shell calls ${tot('shellCalls')}, outside paths ${tot('outsidePaths')}`);
+  }
+  lines.push('', `## Verdict: ${decision.verdict}`, '');
+  for (const [tool, p] of Object.entries(decision.perTool)) lines.push(`- ${tool}: ${p.verdict} (${p.reasons.join('; ')})`);
+  return `${lines.join('\n')}\n`;
+}

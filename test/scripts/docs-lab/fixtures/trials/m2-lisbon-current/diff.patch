@@ -1,0 +1,12 @@
+diff --git a/src/billing/cutoff.js b/src/billing/cutoff.js
+--- a/src/billing/cutoff.js
++++ b/src/billing/cutoff.js
+@@ -1,1 +1,2 @@
+ context
++const ZONE = 'America/New_York';
+diff --git a/docs/architecture/billing.md b/docs/architecture/billing.md
+--- a/docs/architecture/billing.md
++++ b/docs/architecture/billing.md
+@@ -1,1 +1,2 @@
+ context
++Cutoff zone is America/New_York.
