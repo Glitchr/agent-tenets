@@ -14,6 +14,7 @@ export function staleSpokes({ changed, spokes, reviewed }) {
 }
 
 const SEP = /[\s:,]/;
+const HAS_TEXT = /[\p{L}\p{N}]/u;
 
 /** Split raw `Docs-Reviewed` values into spokes cleared (path + reason) and spokes named without a reason. */
 export function reviewedSpokes(values, spokePaths) {
@@ -25,7 +26,11 @@ export function reviewedSpokes(values, spokePaths) {
     const path = byLength.find((p) => v === p || (v.startsWith(p) && SEP.test(v[p.length])));
     if (!path) continue;
     const reason = v.slice(path.length).replace(/^[\s:,]+/, '');
-    (reason ? cleared : bare).add(path);
+    const listed = reason.split(/[\s:,]+/).filter((t) => byLength.includes(t));
+    if (listed.length && reason.startsWith(listed[0])) {
+      // A list of paths with no reasons: clear none of them.
+      for (const p of [path, ...listed]) bare.add(p);
+    } else (HAS_TEXT.test(reason) ? cleared : bare).add(path);
   }
   return { cleared: [...cleared], noReason: [...bare].filter((p) => !cleared.has(p)) };
 }

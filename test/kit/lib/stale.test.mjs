@@ -17,7 +17,7 @@ test('a spoke that changed in the range is not stale', () => {
   assert.deepEqual(staleSpokes({ changed, spokes, reviewed: [] }), []);
 });
 
-test('a Docs-Reviewed trailer clears the spoke', () => {
+test('a cleared path is not stale', () => {
   const r = staleSpokes({ changed: ['supabase/x.sql'], spokes, reviewed: ['docs/architecture/db.md'] });
   assert.deepEqual(r, []);
 });
@@ -48,4 +48,13 @@ test('a value that names no known spoke is ignored', () => {
 test('a cleared spoke is never also reported as noReason', () => {
   assert.deepEqual(reviewedSpokes(['docs/architecture/db.md', 'docs/architecture/db.md ok'], P),
     { cleared: ['docs/architecture/db.md'], noReason: [] });
+});
+
+test('a list of spoke paths without reasons clears neither', () => {
+  assert.deepEqual(reviewedSpokes(['docs/architecture/db.md, docs/architecture/ui.md'], P),
+    { cleared: [], noReason: ['docs/architecture/db.md', 'docs/architecture/ui.md'] });
+});
+test('a punctuation-only reason clears nothing', () => {
+  assert.deepEqual(reviewedSpokes(['docs/architecture/db.md -', 'docs/architecture/ui.md: .'], P),
+    { cleared: [], noReason: ['docs/architecture/db.md', 'docs/architecture/ui.md'] });
 });

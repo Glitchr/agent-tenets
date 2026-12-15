@@ -232,3 +232,13 @@ test('--staleness bogus exits 1 with usage', () => {
   assert.equal(r.status, 1);
   assert.match(r.stderr, /--staleness warn\|strict/);
 });
+
+test('--staleness with a missing or empty value exits 1 with usage', () => {
+  for (const args of [['--staleness'], ['--staleness', '']]) {
+    const repo = makeRepo({ 'README.md': '# x\n' });
+    const r = node(INSTALL, [repo, '--profile', 'full', ...args], SKILL);
+    assert.equal(r.status, 1, args.join(' '));
+    assert.match(r.stderr, /--staleness warn\|strict/);
+    assert.ok(!existsSync(join(repo, '.agents/kit')));
+  }
+});
