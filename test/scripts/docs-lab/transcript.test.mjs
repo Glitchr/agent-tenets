@@ -1,0 +1,78 @@
+import '../../kit/testkit.mjs';
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { join, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+import { readEvents, modelFrom, checkInit, toolCallStats, cliVersion } from '../../../scripts/docs-lab/lib/transcript.mjs';
+
+const TOOLS = ['Read', 'Edit', 'Write', 'Glob', 'Grep'];
+const OPTS = { allowlist: TOOLS, builtinSkills: ['design', 'review'] };
+const init = (o = {}) => ({ type: 'system', subtype: 'init', tools: TOOLS, plugins: [{ name: 'p1', path: 'builtin', source: 'p1@builtin' }], skills: ['design'], mcp_servers: [], model: 'model-x', ...o });
+const jl = (...evs) => evs.map((e) => (typeof e === 'string' ? e : JSON.stringify(e))).join('\n');
+
+test('readEvents skips blank and non-JSON lines; modelFrom reads the init event', () => {
+  const evs = readEvents(jl('not json', init(), '', '{"type":"result"}', '{broken'));
+  assert.equal(evs.length, 2);
+  assert.equal(modelFrom(evs), 'model-x');
+  assert.equal(modelFrom([{ type: 'result' }]), null);
+  assert.deepEqual(readEvents(''), []);
+});
+
+test('checkInit passes a clean init and an empty-plugin init', () => {
+  assert.deepEqual(checkInit('claude', [init()], OPTS), { ok: true, problems: [], tools: TOOLS });
+  assert.equal(checkInit('claude', [init({ plugins: [], skills: [] })], OPTS).ok, true);
+});
+
+test('checkInit fails on a non-builtin plugin, an extra tool, a missing tool, a foreign skill, an MCP server, no init', () => {
+  const bad = (o, re) => { const r = checkInit('claude', [init(o)], OPTS); assert.equal(r.ok, false); assert.match(r.problems.join('\n'), re); };
+  bad({ plugins: [{ name: 'x', path: '/p/x', source: 'x@market' }] }, /plugin/i);
+  bad({ tools: [...TOOLS, 'Bash'] }, /tools?.*Bash/i);
+  bad({ tools: TOOLS.slice(1) }, /tools?.*Read/i);
+  bad({ skills: ['design', 'sneaky'] }, /skill.*sneaky/i);
+  bad({ mcp_servers: [{ name: 'm', status: 'connected' }] }, /mcp/i);
+  const none = checkInit('claude', [{ type: 'result' }], OPTS);
+  assert.equal(none.ok, false);
+  assert.match(none.problems.join('\n'), /init/i);
+});
+
+test('checkInit for agy is ok and records tools', () => {
+  const r = checkInit('agy', [{ type: 'system', subtype: 'init', tools: ['a', 'b'] }], OPTS);
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.tools, ['a', 'b']);
+  assert.deepEqual(checkInit('agy', [], OPTS), { ok: true, problems: [], tools: [] });
+});
+
+const use = (name, input) => ({ type: 'assistant', message: { content: [{ type: 'text', text: 'hi' }, { type: 'tool_use', id: 'tu1', name, input }] } });
+
+test('toolCallStats counts tool uses, shell calls and outside paths', () => {
+  const repo = resolve(tmpdir(), 'lab-repo-x');
+  const outside = resolve(tmpdir(), 'lab-elsewhere', 'a.txt');
+  const evs = [
+    init(),
+    use('Read', { file_path: join(repo, 'src', 'a.js') }),
+    use('Read', { file_path: outside }),
+    use('Read', { file_path: 'docs/rel.md' }),
+    use('Read', { file_path: join(repo, '..', 'lab-repo-x-sibling', 'b.js') }),
+    use('Bash', { command: 'ls' }),
+    use('PowerShell', { command: 'dir' }),
+    use('Glob', { pattern: join(outside, '..', '*.js') }),
+    use('Grep', { pattern: 'foo', path: repo }),
+    use('Grep', { pattern: 'not/absolute/*' }),
+    { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'tu1', content: 'x' }] } },
+  ];
+  const s = toolCallStats('claude', evs, repo);
+  assert.equal(s.toolCalls, 9);
+  assert.equal(s.shellCalls, 2);
+  assert.equal(s.outsidePaths.length, 3);
+  assert.ok(s.outsidePaths.includes(outside));
+});
+
+test('toolCallStats: no tool use gives zeros; agy is not mapped yet', () => {
+  assert.deepEqual(toolCallStats('claude', [init(), { type: 'result' }], tmpdir()), { toolCalls: 0, shellCalls: 0, outsidePaths: [] });
+  assert.throws(() => toolCallStats('agy', [], tmpdir()), /agy tool events not mapped yet/);
+});
+
+test('cliVersion returns trimmed stdout, or unknown on failure', () => {
+  assert.match(cliVersion(process.execPath), /^v\d+\./);
+  assert.equal(cliVersion('definitely-not-a-binary-xyz'), 'unknown');
+});
