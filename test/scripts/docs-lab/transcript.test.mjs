@@ -114,3 +114,18 @@ test('toolCallStats agy: shell-looking tool names count as shell; unknown names 
   assert.equal(s.shellCalls, 1);
   assert.deepEqual(s.unknownTools, ['execute_shell', 'brand_new_tool']);
 });
+
+test('checkInit: a claude init missing plugins, skills or mcp_servers is a problem, not clean', () => {
+  for (const f of ['plugins', 'skills', 'mcp_servers']) {
+    const e = init(); delete e[f];
+    const r = checkInit('claude', [e], OPTS);
+    assert.equal(r.ok, false, f);
+    assert.match(r.problems.join('\n'), new RegExp(`init\\.${f} missing`));
+  }
+});
+
+test('toolCallStats agy: a tool step without tool_name or tool_info still counts, as (unnamed)', () => {
+  const s = toolCallStats('agy', [step(1, { step_type: 'tool' }), step(1, { step_type: 'tool', state: 'DONE' }), step(2, { step_type: 'agent_response' })], tmpdir());
+  assert.equal(s.toolCalls, 1);
+  assert.deepEqual(s.unknownTools, ['(unnamed)']);
+});

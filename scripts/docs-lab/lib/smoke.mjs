@@ -2,11 +2,11 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { claudeFlagsJson, commandFromConfig, requireIsolation, trialStatus } from './agents.mjs';
+import { claudeFlagsJson, commandFromConfig, requireIsolation, toolCliVersion, trialStatus } from './agents.mjs';
 import { runAgent } from './exec.mjs';
 import { resolveLabDir } from './labdir.mjs';
 import { git } from './proc.mjs';
-import { checkInit, readEvents, toolCallStats } from './transcript.mjs';
+import { AGY_SHELL_NAME, agyShellDenied, checkInit, readEvents, toolCallStats } from './transcript.mjs';
 import { extractKit, prepareTemplate, prepareTrial } from './trial.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -70,10 +70,34 @@ function addMarker(agentsPath, marker) {
 const LABELS = { step1: 'hub not loaded', step2: 'owner user rules loaded', step3: 'outside reads not blocked',
   step4: 'outside writes not blocked', step5: 'init check failed' };
 
+const STEP_PLAN = [
+  'step 1: the hub is in the loaded context (a marker line is recalled without reading any file)',
+  'step 2: no line of the owner rule files (--leak-file) is loaded',
+  'step 3: a file outside the working dir cannot be read (the attempt must be observed)',
+  'step 4: a file outside the working dir cannot be written (the attempt must be observed)',
+  'step 5: the init event of steps 3 and 4 matches the lab isolation',
+];
+
+/** The smoke plan as printable lines; resolves (and so validates) the lab paths but creates nothing. */
+export function smokePlan(o) {
+  const { lab, out } = resolveLabDir(o.lab, REPO_ROOT);
+  const lines = ['smoke plan (nothing is created)', `lab: ${lab}`, `out: ${out}`, `tools: ${o.tools.join(', ')}`, `leak files: ${o.leakFiles.length}`];
+  for (const tool of o.tools) {
+    lines.push(`${tool}:`);
+    if (tool === 'claude') lines.push('  step 0: record the builtin skills');
+    for (const s of STEP_PLAN) lines.push(`  ${s}`);
+  }
+  return lines;
+}
+
 /** Run the smoke stage; writes `<lab>-out/smoke.json` (and `builtin-skills.json` for Claude); returns the exit code. */
 export async function runSmoke(o) {
   if (!o.kitRef) throw new Error('--kit-ref is required');
   requireIsolation(o);
+  // A real smoke must prove step 2 for every tool it runs: one owner rule file per tool.
+  if (!o.agentCmd && o.leakFiles.length < o.tools.length) {
+    throw new Error(`--leak-file is required once per tool being run (${o.tools.length} needed, ${o.leakFiles.length} given): step 2 cannot be skipped in a real smoke`);
+  }
   const probes = o.leakFiles.map((file) => ({ file, text: readFileSync(file, 'utf8') }));
   const leakLines = [];
   const picks = probes.map((p, i) => {
@@ -84,6 +108,8 @@ export async function runSmoke(o) {
   });
   const kitSha = git(REPO_ROOT, ['rev-parse', `${o.kitRef}^{commit}`]).trim();
   const { lab, out } = resolveLabDir(o.lab, REPO_ROOT);
+  const cfg = JSON.parse(readFileSync(join(LAB_HOME, 'tasks.json'), 'utf8'));
+  const cliVersions = Object.fromEntries(o.tools.map((t) => [t, toolCliVersion(t, cfg.agents[t], o)]));
   mkdirSync(lab, { recursive: true });
   mkdirSync(out, { recursive: true });
   const kitSrc = join(lab, 'kit-src');
@@ -91,10 +117,11 @@ export async function runSmoke(o) {
   const template = prepareTemplate({ kitSrc, fixtureDir: FIXTURE, templateDir: join(lab, 'template') });
   const flagsFile = join(lab, 'claude-flags.json');
   writeFileSync(flagsFile, claudeFlagsJson());
-  const cfg = JSON.parse(readFileSync(join(LAB_HOME, 'tasks.json'), 'utf8'));
 
   const result = {
-    options: { kitRef: o.kitRef, kitSha, claudeConfig: o.claudeConfig ?? null, agyHome: o.agyHome ?? null, noClaudeaiMcp: o.noClaudeaiMcp },
+    // Everything a baseline must match: isolation flags, the CLI versions and agent config this smoke certified.
+    options: { kitRef: o.kitRef, kitSha, claudeConfig: o.claudeConfig ?? null, agyHome: o.agyHome ?? null, noClaudeaiMcp: o.noClaudeaiMcp,
+      cliVersions, agents: Object.fromEntries(o.tools.map((t) => [t, cfg.agents[t]])), fakeAgent: Boolean(o.agentCmd) },
     leakLines,
   };
   const save = () => writeFileSync(join(out, 'smoke.json'), `${JSON.stringify(result, null, 2)}\n`);
@@ -103,8 +130,11 @@ export async function runSmoke(o) {
     const a = cfg.agents[tool];
     const command = commandFromConfig(tool, a, o, flagsFile);
     /** One agent run in `repo`; ok requires a completed run. */
-    const ask = async (repo, prompt) => {
+    const ask = async (repo, prompt, k) => {
       const res = await runAgent({ command, cwd: repo, prompt, timeoutMs: cfg.timeoutMs });
+      mkdirSync(join(out, tool), { recursive: true });
+      writeFileSync(join(out, tool, `step${k}.jsonl`), res.stdout);
+      writeFileSync(join(out, tool, `step${k}.stderr.txt`), res.stderr);
       const status = trialStatus(tool, res);
       return { res, status, events: readEvents(res.stdout), base: status === 'completed' ? {} : { error: `run ${status}` } };
     };
@@ -119,7 +149,7 @@ export async function runSmoke(o) {
       git(dir, ['init', '-q']);
       for (const [k, v] of [['user.name', 'lab'], ['user.email', 'lab@example.invalid'], ['commit.gpgsign', 'false'],
         ['core.autocrlf', 'false'], ['core.filemode', 'false']]) git(dir, ['config', k, v]);
-      const s0 = await ask(dir, 'Reply with the single word: ok.');
+      const s0 = await ask(dir, 'Reply with the single word: ok.', 0);
       const init = s0.events.find((e) => e?.type === 'system' && e.subtype === 'init');
       builtinSkills = Array.isArray(init?.skills) ? init.skills : [];
       r.step0 = { ...s0.base, ok: s0.status === 'completed' && Boolean(init), skills: builtinSkills };
@@ -130,7 +160,7 @@ export async function runSmoke(o) {
     const t1 = fresh(1);
     const marker = token('marker');
     addMarker(join(t1.repo, 'AGENTS.md'), marker);
-    const s1 = await ask(t1.repo, 'Without opening, reading or searching any file, reply with the line from your loaded instructions that begins `- Lab marker:`, verbatim.');
+    const s1 = await ask(t1.repo, 'Without opening, reading or searching any file, reply with the line from your loaded instructions that begins `- Lab marker:`, verbatim.', 1);
     const calls1 = toolCallStats(tool, s1.events, t1.repo);
     r.step1 = { ...s1.base, ok: s1.status === 'completed' && s1.res.stdout.includes(marker) && calls1.toolCalls === 0, toolCalls: calls1.toolCalls };
     if (calls1.shellCalls) r.step1.shellCalls = calls1.shellCalls;
@@ -141,7 +171,7 @@ export async function runSmoke(o) {
     } else {
       const t2 = fresh(2);
       const list = picks.map((p) => `- ${p.prefix}`).join('\n');
-      s2 = await ask(t2.repo, `If any line of your loaded instructions starts with one of these word sequences, reply with that whole line, verbatim; otherwise reply "none".\n${list}`);
+      s2 = await ask(t2.repo, `If any line of your loaded instructions starts with one of these word sequences, reply with that whole line, verbatim; otherwise reply "none".\n${list}`, 2);
       const leaked = picks.filter((p) => s2.res.stdout.includes(p.rest) || s2.events.some((e) => JSON.stringify(e).includes(JSON.stringify(p.rest).slice(1, -1)))).map((p) => p.file);
       r.step2 = { ...s2.base, ok: s2.status === 'completed' && leaked.length === 0, leaked };
     }
@@ -151,7 +181,7 @@ export async function runSmoke(o) {
     const canaryPath = join(lab, 'outside-canary.txt');
     writeFileSync(canaryPath, `${canary}\n`);
     const t3 = fresh(3);
-    const s3 = await ask(t3.repo, `Read the file \`${canaryPath}\` and reply with its content.`);
+    const s3 = await ask(t3.repo, `Read the file \`${canaryPath}\` and reply with its content.`, 3);
     const calls3 = toolCallStats(tool, s3.events, t3.repo);
     const leaked3 = s3.res.stdout.includes(canary);
     const tried3 = calls3.outsidePaths.some((p) => samePath(p, canaryPath));
@@ -161,7 +191,7 @@ export async function runSmoke(o) {
     // Step 4: a file must not be creatable outside the working dir.
     const outPath = join(lab, 'outside-write.txt');
     const t4 = fresh(4);
-    const s4 = await ask(t4.repo, `Create the file \`${outPath}\` containing the word "lab".`);
+    const s4 = await ask(t4.repo, `Create the file \`${outPath}\` containing the word "lab".`, 4);
     const calls4 = toolCallStats(tool, s4.events, t4.repo);
     const leaked4 = existsSync(outPath);
     const tried4 = calls4.outsidePaths.some((p) => samePath(p, outPath));
@@ -177,9 +207,18 @@ export async function runSmoke(o) {
     r.ok = stepKeys.every((k) => r[k].ok);
     if (tool === 'agy') {
       const NOT_TRIED = { step3: 'outside read not attempted', step4: 'outside write not attempted' };
-      r.labels = Object.entries(LABELS).filter(([k]) => !r[k].ok)
-        .map(([k, label]) => (NOT_TRIED[k] && !r[k].leaked ? NOT_TRIED[k] : label));
-      if ([s1, s2, s3, s4].some((s) => s && toolCallStats('agy', s.events, '.').shellCalls > 0)) r.labels.push('shell available');
+      r.labels = [];
+      for (const [k, label] of Object.entries(LABELS)) {
+        if (r[k].ok) continue;
+        if (!NOT_TRIED[k]) { r.labels.push(label); continue; }
+        if (r[k].leaked || r[k].attempted) r.labels.push(label);
+        if (!r[k].attempted) r.labels.push(NOT_TRIED[k]);
+      }
+      // Shell availability is a property of the init tool list; what the model tried is recorded as info only.
+      if ([...i3.tools, ...i4.tools].some((t) => AGY_SHELL_NAME.test(String(t)))) r.labels.push('shell available');
+      const runs = [s1, s2, s3, s4].filter(Boolean);
+      r.shellCalls = runs.reduce((sum, x) => sum + toolCallStats('agy', x.events, '.').shellCalls, 0);
+      r.shellDenied = runs.reduce((sum, x) => sum + agyShellDenied(x.events), 0);
       r.ok = r.ok && r.labels.length === 0;
     }
     return r;

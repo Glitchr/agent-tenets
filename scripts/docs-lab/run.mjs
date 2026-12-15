@@ -3,15 +3,14 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { claudeFlagsJson, commandFromConfig, requireIsolation, trialStatus } from './lib/agents.mjs';
+import { claudeFlagsJson, commandFromConfig, requireIsolation, toolCliVersion, trialStatus } from './lib/agents.mjs';
 import { collectArtifacts } from './lib/artifacts.mjs';
 import { isEntry } from './lib/entry.mjs';
 import { resolveLabDir } from './lib/labdir.mjs';
 import { git } from './lib/proc.mjs';
 import { runAgent } from './lib/exec.mjs';
-import { runSmoke } from './lib/smoke.mjs';
+import { runSmoke, smokePlan } from './lib/smoke.mjs';
 import { coveringSets } from './lib/spokes.mjs';
-import { cliVersion } from './lib/transcript.mjs';
 import { extractKit, prepareTemplate, prepareTrial } from './lib/trial.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -35,7 +34,7 @@ export function parseRunArgs(argv, cwd) {
     const flag = argv[i];
     const val = () => {
       const v = argv[++i];
-      if (v === undefined) throw usage(`usage: ${flag} needs a value`);
+      if (v === undefined || v.startsWith('--')) throw usage(`usage: ${flag} needs a value`);
       return v;
     };
     switch (flag) {
@@ -65,29 +64,46 @@ export function parseRunArgs(argv, cwd) {
   return o;
 }
 
-/** Refuse (before any directory exists) unless the smoke result allows this baseline run. */
-function checkSmoke(o, kitSha) {
+/**
+ * Refuse (before any directory exists) unless the smoke result allows this baseline run; returns the CLI
+ * versions of the tools that will run (the smoke pinned them) and the smoke options for run.json.
+ */
+function checkSmoke(o, kitSha, cfg) {
   const smoke = JSON.parse(readFileSync(join(o.smoke, 'smoke.json'), 'utf8'));
+  const so = smoke.options ?? {};
+  if (!o.agentCmd && so.fakeAgent === true) throw new Error('smoke: the smoke result was recorded with a fake agent (--agent-cmd) and cannot certify a real baseline');
   if (o.tools.includes('claude') && smoke.claude?.ok !== true) throw new Error('smoke: claude is not ok');
-  if (o.tools.includes('agy') && smoke.agy?.ok !== true && !o.acceptAgyLabels) throw new Error('smoke: agy is not ok (pass --accept-agy-labels to accept its labels)');
+  if (o.tools.includes('agy') && smoke.agy?.ok !== true) {
+    if (!o.acceptAgyLabels) throw new Error('smoke: agy is not ok (pass --accept-agy-labels to accept its labels)');
+    // The labels can be accepted; a hub that is not in context never can.
+    if (smoke.agy?.step1?.ok !== true) throw new Error('smoke: agy step 1 (hub in context) failed; --accept-agy-labels cannot accept it');
+  }
+  for (const tool of o.tools) {
+    if (smoke[tool]?.step2?.skipped && !o.agentCmd) throw new Error(`smoke: ${tool} step 2 was skipped (no --leak-file); a real baseline needs a smoke that ran it`);
+  }
+  const mismatch = (field, got, want) => {
+    if (JSON.stringify(got ?? null) !== JSON.stringify(want)) throw new Error(`smoke options mismatch on ${field}: smoke has ${JSON.stringify(got ?? null)}, baseline has ${JSON.stringify(want)}`);
+  };
   // A tool's isolation options matter only when that tool runs.
   const want = { kitRef: o.kitRef, kitSha };
   if (o.tools.includes('claude')) Object.assign(want, { claudeConfig: o.claudeConfig ?? null, noClaudeaiMcp: o.noClaudeaiMcp });
   if (o.tools.includes('agy')) want.agyHome = o.agyHome ?? null;
-  for (const [k, v] of Object.entries(want)) {
-    const got = smoke.options?.[k] ?? null;
-    if (got !== v) throw new Error(`smoke options mismatch on ${k}: smoke has ${JSON.stringify(got)}, baseline has ${JSON.stringify(v)}`);
-  }
+  for (const [k, v] of Object.entries(want)) mismatch(k, so[k], v);
+  for (const tool of o.tools) mismatch(`agents.${tool}`, so.agents?.[tool], cfg.agents[tool]);
+  // Last: it spawns the CLI (`--version`), so every cheaper refusal comes first.
+  const cliVersions = Object.fromEntries(o.tools.map((t) => [t, toolCliVersion(t, cfg.agents[t], o)]));
+  for (const tool of o.tools) mismatch(`cliVersions.${tool}`, so.cliVersions?.[tool], cliVersions[tool]);
+  return { cliVersions, smokeOptions: so };
 }
 
 async function baseline(o) {
   requireIsolation(o);
   const kitSha = git(REPO_ROOT, ['rev-parse', `${o.kitRef}^{commit}`]).trim();
-  checkSmoke(o, kitSha);
-  const { lab, out } = resolveLabDir(o.lab, REPO_ROOT);
-  const startedAt = new Date().toISOString();
   const tasksRaw = readFileSync(join(HERE, 'tasks.json'));
   const cfg = JSON.parse(tasksRaw);
+  const { cliVersions, smokeOptions } = checkSmoke(o, kitSha, cfg);
+  const { lab, out } = resolveLabDir(o.lab, REPO_ROOT);
+  const startedAt = new Date().toISOString();
   const tasks = cfg.tasks.filter((t) => o.tasks.includes(t.id));
   mkdirSync(lab, { recursive: true });
   mkdirSync(out, { recursive: true });
@@ -96,11 +112,10 @@ async function baseline(o) {
   const template = prepareTemplate({ kitSrc, fixtureDir: FIXTURE, templateDir: join(lab, 'template') });
   const flagsFile = join(lab, 'claude-flags.json');
   writeFileSync(flagsFile, claudeFlagsJson());
-  const cliVersions = Object.fromEntries(o.tools.map((t) => [t, o.agentCmd ? 'fake' : cliVersion(t)]));
 
   const trials = [];
   const run = {
-    stage: 'baseline', kitRef: o.kitRef, kitSha, smoke: o.smoke,
+    stage: 'baseline', kitRef: o.kitRef, kitSha, smoke: o.smoke, smokeOptions,
     tasksSha256: createHash('sha256').update(tasksRaw).digest('hex'),
     coveringSets: await coveringSets({ kitSrc, fixtureDir: FIXTURE, tasks }),
     cliVersions, startedAt, finishedAt: null, trials,
@@ -149,6 +164,10 @@ export async function main(argv) {
   const o = parseRunArgs(argv, process.cwd());
   if (o.stage === 'baseline' && o.dryRun) {
     for (const tool of o.tools) for (const task of o.tasks) for (let t = 0; t < o.trials; t++) console.log(`${tool} ${task} ${t}`);
+    return 0;
+  }
+  if (o.stage === 'smoke' && o.dryRun) {
+    for (const line of smokePlan(o)) console.log(line);
     return 0;
   }
   if (o.stage === 'baseline') return baseline(o);

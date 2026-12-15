@@ -1,8 +1,8 @@
-import '../../kit/testkit.mjs';
+import { makeTempDir } from '../../kit/testkit.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { parseRunArgs } from '../../../scripts/docs-lab/run.mjs';
 import { main } from '../../../scripts/docs-lab/run.mjs';
 
@@ -74,4 +74,27 @@ test('baseline --dry-run prints the 40-row matrix and creates nothing', async ()
   assert.equal(lines[20], 'agy M1 0');
   assert.equal(lines[39], 'agy C1 4');
   assert.equal(existsSync(resolve('/nonexistent-docs-lab-x')), false);
+});
+
+test('a flag value that looks like a flag is rejected', () => {
+  assert.throws(() => parseRunArgs(['--kit-ref', 'HEAD', '--lab', '--dry-run'], cwd), /--lab needs a value/);
+  assert.throws(() => parseRunArgs(['--kit-ref', '--dry-run'], cwd), /--kit-ref needs a value/);
+});
+
+test('smoke --dry-run prints the plan and creates nothing', async () => {
+  const lab = join(makeTempDir('docs-lab-plan-'), 'lab');
+  const lines = [];
+  const orig = console.log;
+  console.log = (s) => lines.push(String(s));
+  let code;
+  try { code = await main(['--stage', 'smoke', '--kit-ref', 'HEAD', '--dry-run', '--lab', lab, '--tools', 'claude,agy']); }
+  finally { console.log = orig; }
+  assert.equal(code, 0);
+  const text = lines.join('\n');
+  assert.match(text, /smoke plan/i);
+  assert.ok(text.includes(lab) && text.includes(`${lab}-out`));
+  assert.match(text, /claude/); assert.match(text, /agy/);
+  assert.match(text, /step 1/); assert.match(text, /step 5/);
+  assert.equal(existsSync(lab), false);
+  assert.equal(existsSync(`${lab}-out`), false);
 });

@@ -60,6 +60,13 @@ export function makeRepo(files, { commit = true, husky = false, kit = false, obj
   return root;
 }
 
+/** A plain (non-git) temp dir removed by cleanup(); for tests whose paths must have no .git ancestor. */
+export function makeTempDir(prefix = 'agent-docs-tmp-') {
+  const d = mkdtempSync(join(tmpdir(), prefix));
+  created.push(d);
+  return d;
+}
+
 export function cleanup() {
   for (const d of created.splice(0)) rmSync(d, { recursive: true, force: true });
 }

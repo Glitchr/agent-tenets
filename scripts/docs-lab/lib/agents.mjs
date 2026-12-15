@@ -1,4 +1,5 @@
 /** Command lines for the agent CLIs, and the classifier that turns a finished run into a trial status. */
+import { cliVersion } from './transcript.mjs';
 
 const CLAUDE_TOOLS = ['Read', 'Edit', 'Write', 'Glob', 'Grep'];
 
@@ -103,6 +104,13 @@ export function requireIsolation(o) {
   if (o.agentCmd) return;
   if (o.tools.includes('claude') && !o.claudeConfig) throw new Error('--claude-config is required to run claude (it must not use the default profile)');
   if (o.tools.includes('agy') && !o.agyHome) throw new Error('--agy-home is required to run agy (it must not use the default profile)');
+}
+
+/** The CLI version one tool reports in the lab env, or 'fake' under `--agent-cmd` (nothing real is spawned). */
+export function toolCliVersion(tool, a, o) {
+  if (o.agentCmd) return 'fake';
+  const command = commandFromConfig(tool, a, o, undefined);
+  return cliVersion(command.file, command.env);
 }
 
 /**
