@@ -1,6 +1,21 @@
 #!/usr/bin/env node
-import { resolve } from 'node:path';
+import { createHash } from 'node:crypto';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { agentCommand, claudeFlagsJson, trialStatus } from './lib/agents.mjs';
+import { collectArtifacts } from './lib/artifacts.mjs';
 import { isEntry } from './lib/entry.mjs';
+import { resolveLabDir } from './lib/labdir.mjs';
+import { git } from './lib/proc.mjs';
+import { runAgent } from './lib/exec.mjs';
+import { coveringSets } from './lib/spokes.mjs';
+import { cliVersion } from './lib/transcript.mjs';
+import { extractKit, prepareTrial } from './lib/trial.mjs';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = resolve(HERE, '..', '..');
+const FIXTURE = join(HERE, 'fixture');
 
 const USAGE = `usage: node scripts/docs-lab/run.mjs --stage smoke|baseline --kit-ref <ref> [--lab <dir>]
   [--tools claude,agy] [--tasks M1,M2,M3,C1] [--trials n] [--smoke <smoke-out-dir>]
@@ -49,12 +64,72 @@ export function parseRunArgs(argv, cwd) {
   return o;
 }
 
+/** Refuse (before any directory exists) unless the smoke result allows this baseline run. */
+function checkSmoke(o, kitSha) {
+  const smoke = JSON.parse(readFileSync(join(o.smoke, 'smoke.json'), 'utf8'));
+  if (o.tools.includes('claude') && smoke.claude?.ok !== true) throw new Error('smoke: claude is not ok');
+  if (o.tools.includes('agy') && smoke.agy?.ok !== true && !o.acceptAgyLabels) throw new Error('smoke: agy is not ok (pass --accept-agy-labels to accept its labels)');
+  const want = { kitRef: o.kitRef, kitSha, claudeConfig: o.claudeConfig ?? null, agyHome: o.agyHome ?? null, noClaudeaiMcp: o.noClaudeaiMcp };
+  for (const [k, v] of Object.entries(want)) {
+    const got = smoke.options?.[k] ?? null;
+    if (got !== v) throw new Error(`smoke options mismatch on ${k}: smoke has ${JSON.stringify(got)}, baseline has ${JSON.stringify(v)}`);
+  }
+}
+
+async function baseline(o) {
+  const kitSha = git(REPO_ROOT, ['rev-parse', `${o.kitRef}^{commit}`]).trim();
+  checkSmoke(o, kitSha);
+  const { lab, out } = resolveLabDir(o.lab, REPO_ROOT);
+  const startedAt = new Date().toISOString();
+  const tasksRaw = readFileSync(join(HERE, 'tasks.json'));
+  const cfg = JSON.parse(tasksRaw);
+  const tasks = cfg.tasks.filter((t) => o.tasks.includes(t.id));
+  mkdirSync(lab, { recursive: true });
+  mkdirSync(out, { recursive: true });
+  const kitSrc = join(lab, 'kit-src');
+  await extractKit(REPO_ROOT, kitSha, kitSrc);
+  const flagsFile = join(lab, 'claude-flags.json');
+  writeFileSync(flagsFile, claudeFlagsJson());
+  const cliVersions = Object.fromEntries(o.tools.map((t) => [t, o.agentCmd ? 'fake' : cliVersion(t)]));
+
+  const trials = [];
+  const runOne = async (tool, task, n, dir) => {
+    const { repo, baselineSha } = prepareTrial({ kitSrc, fixtureDir: FIXTURE, trialDir: join(lab, tool, task.id, dir) });
+    const a = cfg.agents[tool];
+    const command = agentCommand(tool, { model: a.model, effort: a.effort, tools: a.tools, flagsFile, claudeConfig: o.claudeConfig,
+      agyIsolation: null, noClaudeaiMcp: o.noClaudeaiMcp, agentCmd: o.agentCmd });
+    const run = await runAgent({ command, cwd: repo, prompt: task.prompt, timeoutMs: cfg.timeoutMs });
+    const status = trialStatus(tool, run);
+    collectArtifacts({ repo, baselineSha, outDir: join(out, tool, task.id, dir), run, status,
+      meta: { tool, task: task.id, trial: n, cliVersion: cliVersions[tool], kitSha } });
+    trials.push({ tool, task: task.id, trial: n, dir, status });
+    console.log(`${tool} ${task.id} ${dir} ${status}`);
+    return status;
+  };
+  for (const tool of o.tools) {
+    for (const task of tasks) {
+      for (let n = 0; n < o.trials; n++) {
+        if (await runOne(tool, task, n, String(n)) === 'errored') await runOne(tool, task, n, `${n}-r1`);
+      }
+    }
+  }
+  const summary = {
+    stage: 'baseline', kitRef: o.kitRef, kitSha, smoke: o.smoke,
+    tasksSha256: createHash('sha256').update(tasksRaw).digest('hex'),
+    coveringSets: await coveringSets({ kitSrc, fixtureDir: FIXTURE, tasks }),
+    cliVersions, startedAt, finishedAt: new Date().toISOString(), trials,
+  };
+  writeFileSync(join(out, 'summary.json'), `${JSON.stringify(summary, null, 2)}\n`);
+  return 0;
+}
+
 export async function main(argv) {
   const o = parseRunArgs(argv, process.cwd());
   if (o.stage === 'baseline' && o.dryRun) {
     for (const tool of o.tools) for (const task of o.tasks) for (let t = 0; t < o.trials; t++) console.log(`${tool} ${task} ${t}`);
     return 0;
   }
+  if (o.stage === 'baseline') return baseline(o);
   throw new Error(`not implemented: stage ${o.stage}`);
 }
 

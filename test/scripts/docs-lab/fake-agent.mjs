@@ -1,12 +1,15 @@
 // Test-only stand-in for the agent CLIs: acts out a scenario (env DOCS_LAB_FAKE) in its cwd and prints
 // a stream-json transcript. Never calls a model.
 import { spawnSync } from 'node:child_process';
-import { readFileSync, writeFileSync, appendFileSync, mkdirSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, appendFileSync, mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const TASKS = JSON.parse(readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'scripts', 'docs-lab', 'tasks.json'), 'utf8')).tasks;
-const scenario = process.env.DOCS_LAB_FAKE || 'correct';
+let scenario = process.env.DOCS_LAB_FAKE || 'correct';
+// Test-only: DOCS_LAB_FAKE_FAIL_ONCE=<counter file> turns the first run (file absent) into an auth-error.
+const failOnce = process.env.DOCS_LAB_FAKE_FAIL_ONCE;
+if (failOnce && !existsSync(failOnce)) { writeFileSync(failOnce, 'x'); scenario = 'auth-error'; }
 const emit = (o) => process.stdout.write(`${JSON.stringify(o)}\n`);
 
 const edit = (file, fn) => { const p = join(process.cwd(), file); writeFileSync(p, fn(readFileSync(p, 'utf8'))); };
