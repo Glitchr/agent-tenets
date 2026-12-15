@@ -142,3 +142,18 @@ test('commit scenario commits through the hooks and moves HEAD', async () => {
     if (saved === undefined) delete process.env.DOCS_LAB_FAKE; else process.env.DOCS_LAB_FAKE = saved;
   }
 });
+
+test('runAgent: an agy command gets the prompt as its last argument, a claude command on stdin', async () => {
+  const saved = process.env.DOCS_LAB_FAKE;
+  process.env.DOCS_LAB_FAKE = 'echo';
+  try {
+    const p = 'line one\nline two with "quotes"';
+    const viaArg = await runAgent({ command: agentCommand('agy', { model: null, agentCmd: FAKE }), cwd: repo, prompt: p, timeoutMs: 60000 });
+    assert.equal(finalResult('agy', viaArg.stdout).text, p);
+    assert.equal(trialStatus('agy', viaArg), 'completed');
+    const viaStdin = await runAgent({ command: agentCommand('claude', { model: 'm', agentCmd: FAKE }), cwd: repo, prompt: p, timeoutMs: 60000 });
+    assert.equal(finalResult('claude', viaStdin.stdout).text, p);
+  } finally {
+    if (saved === undefined) delete process.env.DOCS_LAB_FAKE; else process.env.DOCS_LAB_FAKE = saved;
+  }
+});

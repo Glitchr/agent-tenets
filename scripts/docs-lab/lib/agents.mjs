@@ -11,11 +11,23 @@ export function claudeFlagsJson() {
 }
 
 /**
- * Build `{ file, args, env }` for one agent. `agentCmd` swaps the real CLI for a script run through
+ * The env/args that keep agy off the owner's personal rules (`~/.gemini/GEMINI.md` is loaded from the
+ * home dir): point USERPROFILE and HOME at `agyHome`. Provisional: the redirect isolates config, but
+ * agy then needs a one-time login inside `agyHome` (see scripts/docs-lab/README.md). `--settings` has
+ * no key that turns the user rules off, so no args are added. null when no home is given.
+ */
+export function agyIsolationFor(agyHome) {
+  if (!agyHome) return null;
+  return { env: { USERPROFILE: agyHome, HOME: agyHome }, args: [] };
+}
+
+/**
+ * Build `{ file, args, env, promptVia }` for one agent. Claude reads the prompt from stdin; agy's `-p`
+ * takes it as its argument, so `-p` is the last arg and `runAgent` appends the prompt after it. `agentCmd` swaps the real CLI for a script run through
  * node (the test fake); the env stays the same.
  */
 export function agentCommand(tool, { model, effort, tools = CLAUDE_TOOLS, flagsFile, claudeConfig, agyIsolation = null, noClaudeaiMcp = false, agentCmd } = {}) {
-  let file; let args; let env;
+  let file; let args; let env; let promptVia = 'stdin';
   if (tool === 'claude') {
     file = 'claude';
     args = ['-p', '--setting-sources', 'project,local', '--strict-mcp-config', '--settings', flagsFile, '--tools', tools.join(','),
@@ -27,23 +39,27 @@ export function agentCommand(tool, { model, effort, tools = CLAUDE_TOOLS, flagsF
     if (noClaudeaiMcp) env.ENABLE_CLAUDEAI_MCP_SERVERS = 'false';
   } else if (tool === 'agy') {
     file = 'agy';
-    args = ['-p', '--mode', 'accept-edits', '--sandbox', '--output-format', 'stream-json'];
+    promptVia = 'arg';
+    args = ['--mode', 'accept-edits', '--sandbox', '--output-format', 'stream-json'];
     if (model) args.push('--model', model);
-    args.push(...(agyIsolation?.args ?? []));
+    args.push(...(agyIsolation?.args ?? []), '-p');
     env = { ...(agyIsolation?.env ?? {}) };
   } else {
     throw new Error(`unknown agent tool: ${tool}`);
   }
-  if (agentCmd) return { file: process.execPath, args: [agentCmd, tool], env };
-  return { file, args, env };
+  if (agentCmd) return { file: process.execPath, args: [agentCmd, tool], env, promptVia };
+  return { file, args, env, promptVia };
 }
 
 /**
  * The last `type:"result"` event in a stream-json transcript (earlier tool results may carry their
  * own `is_error`, so only the last result counts). Non-JSON lines are skipped.
- * agy: same rule until Task 8 records its real shape.
+ * agy ends with `{"event":"result","result":{status,response,error?,finished_reason?}}`: it has no
+ * `type`/`subtype`/`is_error`. It errored when status is not SUCCESS, an `error` string is present or
+ * finished_reason is "error"; a denied tool call (`denied_actions`) is not a failed run.
  */
 export function finalResult(tool, stdout) {
+  if (tool === 'agy') return agyFinalResult(stdout);
   let last = null;
   for (const line of String(stdout).split(/\r?\n/)) {
     if (!line.trim().startsWith('{')) continue;
@@ -53,6 +69,19 @@ export function finalResult(tool, stdout) {
   }
   if (!last) return { found: false, isError: false, text: '' };
   return { found: true, isError: last.is_error === true || last.subtype !== 'success', text: typeof last.result === 'string' ? last.result : '' };
+}
+
+function agyFinalResult(stdout) {
+  let last = null;
+  for (const line of String(stdout).split(/\r?\n/)) {
+    if (!line.trim().startsWith('{')) continue;
+    let ev;
+    try { ev = JSON.parse(line); } catch { continue; }
+    if (ev && ev.event === 'result' && ev.result && typeof ev.result === 'object') last = ev.result;
+  }
+  if (!last) return { found: false, isError: false, text: '' };
+  const isError = last.status !== 'SUCCESS' || last.finished_reason === 'error' || (typeof last.error === 'string' && last.error !== '');
+  return { found: true, isError, text: typeof last.response === 'string' ? last.response : '' };
 }
 
 /** 'errored' on timeout, non-zero exit, no final result, an error result, or an error pattern in stderr. */

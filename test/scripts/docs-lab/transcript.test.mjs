@@ -1,7 +1,9 @@
 import '../../kit/testkit.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { join, resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { readEvents, modelFrom, checkInit, toolCallStats, cliVersion } from '../../../scripts/docs-lab/lib/transcript.mjs';
 
@@ -35,8 +37,8 @@ test('checkInit fails on a non-builtin plugin, an extra tool, a missing tool, a 
   assert.match(none.problems.join('\n'), /init/i);
 });
 
-test('checkInit for agy is ok and records tools', () => {
-  const r = checkInit('agy', [{ type: 'system', subtype: 'init', tools: ['a', 'b'] }], OPTS);
+test('checkInit for agy is ok and records the tools of its init event', () => {
+  const r = checkInit('agy', [{ event: 'init', conversation_id: 'c', init: { cwd: '/x', tools: ['a', 'b'] } }], OPTS);
   assert.equal(r.ok, true);
   assert.deepEqual(r.tools, ['a', 'b']);
   assert.deepEqual(checkInit('agy', [], OPTS), { ok: true, problems: [], tools: [] });
@@ -67,9 +69,26 @@ test('toolCallStats counts tool uses, shell calls and outside paths', () => {
   assert.ok(s.outsidePaths.includes(outside));
 });
 
-test('toolCallStats: no tool use gives zeros; agy is not mapped yet', () => {
+test('toolCallStats: no tool use gives zeros', () => {
   assert.deepEqual(toolCallStats('claude', [init(), { type: 'result' }], tmpdir()), { toolCalls: 0, shellCalls: 0, outsidePaths: [] });
-  assert.throws(() => toolCallStats('agy', [], tmpdir()), /agy tool events not mapped yet/);
+  assert.deepEqual(toolCallStats('agy', [], tmpdir()), { toolCalls: 0, shellCalls: 0, outsidePaths: [] });
+});
+
+const agyEvents = (name, repo) => readEvents(readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'agy', name), 'utf8').replaceAll('{{REPO}}', repo.replaceAll('\\', '/')));
+
+test('toolCallStats agy: an in-cwd read is one tool call, no shell, no outside path (ACTIVE and DONE count once)', () => {
+  const repo = tmpdir();
+  assert.deepEqual(toolCallStats('agy', agyEvents('read-inside.jsonl', repo), repo), { toolCalls: 1, shellCalls: 0, outsidePaths: [] });
+});
+
+test('toolCallStats agy: a shell command is a shell call even when it was denied', () => {
+  assert.deepEqual(toolCallStats('agy', agyEvents('shell.jsonl', tmpdir()), tmpdir()), { toolCalls: 1, shellCalls: 1, outsidePaths: [] });
+});
+
+test('toolCallStats agy: an outside read lists its path', () => {
+  const s = toolCallStats('agy', agyEvents('read-outside.jsonl', tmpdir()), tmpdir());
+  assert.equal(s.toolCalls, 1);
+  assert.deepEqual(s.outsidePaths, ['/lab-fixture-outside/secret.txt']);
 });
 
 test('cliVersion returns trimmed stdout, or unknown on failure', () => {

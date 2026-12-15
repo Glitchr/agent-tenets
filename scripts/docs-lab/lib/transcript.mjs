@@ -14,6 +14,12 @@ export function readEvents(jsonl) {
 }
 
 const initEvent = (events) => events.find((e) => e && e.type === 'system' && e.subtype === 'init');
+const agyInit = (events) => events.find((e) => e && e.event === 'init' && e.init && typeof e.init === 'object')?.init;
+
+/** The working directory the agent reported in its init event (either tool), or undefined. */
+export function initCwd(events) {
+  return initEvent(events)?.cwd ?? agyInit(events)?.cwd;
+}
 
 /** The model the agent reported in its init event, or null. */
 export function modelFrom(events) {
@@ -23,12 +29,16 @@ export function modelFrom(events) {
 
 /**
  * Check the init event of a Claude trial against the lab's isolation: only the allowlisted tools,
- * only builtin plugins and skills, no MCP servers. agy has no comparable init: always ok.
+ * only builtin plugins and skills, no MCP servers. agy's init (`{event:'init',init:{cwd,tools,...}}`) has
+ * no plugin or skill lists: always ok, tools recorded.
  */
 export function checkInit(tool, events, { allowlist, builtinSkills }) {
+  if (tool !== 'claude') {
+    const at = agyInit(events)?.tools;
+    return { ok: true, problems: [], tools: Array.isArray(at) ? at : [] };
+  }
   const init = initEvent(events);
   const tools = Array.isArray(init?.tools) ? init.tools : [];
-  if (tool !== 'claude') return { ok: true, problems: [], tools };
   if (!init) return { ok: false, problems: ['no init event in the transcript'], tools };
   const problems = [];
   const extra = tools.filter((t) => !allowlist.includes(t));
@@ -68,7 +78,37 @@ const SHELLS = new Set(['Bash', 'PowerShell']);
 
 /** Tool-use counts for a transcript, plus the file paths the agent touched outside `repo`. */
 export function toolCallStats(tool, events, repo) {
-  if (tool !== 'claude') throw new Error('agy tool events not mapped yet');
+  return tool === 'agy' ? agyToolCallStats(events, repo) : claudeToolCallStats(events, repo);
+}
+
+// agy tool steps: `{event:'step_update', step_update:{step_index, step_type:'tool', tool_name, tool_info:{parameters}}}`,
+// emitted once per state change (ACTIVE, then DONE or ERROR), so a call is counted once per step_index.
+// `Path` is the parameter observed on read_file; the others are unprobed guesses for the write/search tools.
+const AGY_SHELL = new Set(['run_command']);
+const AGY_PATH_PARAMS = ['Path', 'TargetFile', 'AbsolutePath', 'SearchPath'];
+
+function agyToolCallStats(events, repo) {
+  const repoReal = realish(repo);
+  const seen = new Set(); let toolCalls = 0; let shellCalls = 0; const outsidePaths = [];
+  for (const e of events) {
+    const s = e?.event === 'step_update' ? e.step_update : null;
+    if (s?.step_type !== 'tool') continue;
+    const key = `${s.conversation_id}:${s.step_index}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    toolCalls++;
+    const name = s.tool_name ?? s.tool_info?.name;
+    if (AGY_SHELL.has(name)) shellCalls++;
+    const params = s.tool_info?.parameters ?? {};
+    for (const p of AGY_PATH_PARAMS) {
+      const v = params[p];
+      if (typeof v === 'string' && v && isOutside(repoReal, v) && !outsidePaths.includes(v)) outsidePaths.push(v);
+    }
+  }
+  return { toolCalls, shellCalls, outsidePaths };
+}
+
+function claudeToolCallStats(events, repo) {
   const repoReal = realish(repo);
   let toolCalls = 0; let shellCalls = 0; const outsidePaths = [];
   for (const e of events) {
