@@ -1,0 +1,85 @@
+import '../../kit/testkit.mjs';
+import { makeRepo, cleanup } from '../../kit/testkit.mjs';
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { git } from '../../../scripts/docs-lab/lib/proc.mjs';
+import { main } from '../../../scripts/docs-lab/run.mjs';
+import { main as grade } from '../../../scripts/docs-lab/grade.mjs';
+
+after(cleanup);
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const ROOT = resolve(HERE, '..', '..', '..');
+const FAKE = join(HERE, 'fake-agent.mjs');
+const sha = git(ROOT, ['rev-parse', 'HEAD']).trim();
+const root = makeRepo({}, { commit: false });
+
+function smokeDir(name, patch = {}) {
+  const dir = join(root, name);
+  mkdirSync(dir, { recursive: true });
+  const smoke = {
+    options: { kitRef: 'HEAD', kitSha: sha, claudeConfig: null, agyHome: null, noClaudeaiMcp: false },
+    leakLines: [], claude: { ok: true }, ...patch,
+  };
+  writeFileSync(join(dir, 'smoke.json'), JSON.stringify(smoke));
+  writeFileSync(join(dir, 'builtin-skills.json'), '[]');
+  return dir;
+}
+
+const args = (lab, smoke, more = []) => ['--stage', 'baseline', '--lab', lab, '--smoke', smoke, '--kit-ref', 'HEAD',
+  '--agent-cmd', FAKE, '--trials', '2', '--tasks', 'M1,C1', '--tools', 'claude', ...more];
+
+test('baseline runs every trial, reruns the errored one once, and grades', async () => {
+  const lab = join(root, 'lab1');
+  const smoke = smokeDir('smoke1');
+  process.env.DOCS_LAB_FAKE = 'correct';
+  process.env.DOCS_LAB_FAKE_FAIL_ONCE = join(root, 'counter');
+  try {
+    assert.equal(await main(args(lab, smoke)), 0);
+  } finally { delete process.env.DOCS_LAB_FAKE; delete process.env.DOCS_LAB_FAKE_FAIL_ONCE; }
+  const out = `${lab}-out`;
+  for (const d of ['M1/0', 'M1/0-r1', 'M1/1', 'C1/0', 'C1/1']) {
+    assert.ok(existsSync(join(out, 'claude', d, 'result.json')), d);
+    assert.ok(existsSync(join(lab, 'claude', d, 'repo')), d);
+  }
+  const s = JSON.parse(readFileSync(join(out, 'summary.json'), 'utf8'));
+  assert.equal(s.stage, 'baseline');
+  assert.equal(s.kitSha, sha);
+  assert.equal(s.trials.length, 5);
+  assert.deepEqual(s.trials.filter((t) => t.status === 'errored').map((t) => t.dir), ['0']);
+  assert.deepEqual(s.coveringSets.M1, ['docs/architecture/orders.md']);
+  assert.match(s.tasksSha256, /^[0-9a-f]{64}$/);
+  assert.ok(s.cliVersions.claude);
+  assert.ok(existsSync(join(lab, 'claude-flags.json')));
+  assert.equal(grade(['--out', out, '--smoke', smoke]), 0);
+  const g = JSON.parse(readFileSync(join(out, 'summary.json'), 'utf8'));
+  const m1 = g.summary.claude.M1;
+  assert.equal(m1.correct, 2);
+  assert.equal(m1.reruns, 1);
+  assert.equal(m1.errored, 0);
+});
+
+test('refuses when Claude is not ok, creating no lab dir', async () => {
+  const lab = join(root, 'lab2');
+  await assert.rejects(main(args(lab, smokeDir('smoke2', { claude: { ok: false } }))), /claude/i);
+  assert.equal(existsSync(lab), false);
+  assert.equal(existsSync(`${lab}-out`), false);
+});
+
+test('refuses agy that is not ok unless labels are accepted', async () => {
+  const lab = join(root, 'lab3');
+  await assert.rejects(main(args(lab, smokeDir('smoke3', { agy: { ok: false, labels: [] } }), ['--tools', 'claude,agy'])), /agy/i);
+  assert.equal(existsSync(lab), false);
+});
+
+test('refuses mismatched smoke options, naming the field', async () => {
+  const lab = join(root, 'lab4');
+  const bad = (o) => smokeDir('smoke4', { options: { kitRef: 'HEAD', kitSha: sha, claudeConfig: null, agyHome: null, noClaudeaiMcp: false, ...o } });
+  await assert.rejects(main(args(lab, bad({ noClaudeaiMcp: true }))), /noClaudeaiMcp/);
+  assert.equal(existsSync(lab), false);
+  await assert.rejects(main(args(lab, bad({ kitSha: 'deadbeef' }))), /kitSha/);
+  assert.equal(existsSync(lab), false);
+});

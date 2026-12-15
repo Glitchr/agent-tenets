@@ -7,6 +7,7 @@ import { cpSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { frontmatter } from '../../../skills/agent-docs/kit/lib/text.mjs';
+import { fixtureSpokes } from '../../../scripts/docs-lab/lib/spokes.mjs';
 import { staleSpokes } from '../../../skills/agent-docs/kit/lib/stale.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
@@ -54,16 +55,8 @@ test('the installed fixture passes check --skill', () => {
   assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
 });
 
-function fixtureSpokes() {
-  const dir = join(FIXTURE, 'docs', 'architecture');
-  return readdirSync(dir).map((n) => {
-    const covers = frontmatter(readFileSync(join(dir, n), 'utf8')).data?.covers;
-    return { path: `docs/architecture/${n}`, covers: Array.isArray(covers) ? covers : [] };
-  }).filter((s) => s.covers.length > 0);
-}
-
 test('covering spokes per task are what the kit computes', () => {
-  const spokes = fixtureSpokes();
+  const spokes = fixtureSpokes(FIXTURE, frontmatter);
   assert.equal(spokes.length, 12);
   const want = { M1: ['orders.md'], M2: ['billing.md'], M3: ['auth.md', 'orders.md'], C1: ['orders.md'] };
   for (const t of tasks.tasks) {
