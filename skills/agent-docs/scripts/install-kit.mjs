@@ -26,14 +26,14 @@ function parseArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--profile') out.profile = argv[++i];
     else if (argv[i] === '--tools') out.tools = (argv[++i] ?? '').split(',').filter(Boolean);
-    else if (argv[i] === '--staleness') out.staleness = argv[++i];
+    else if (argv[i] === '--staleness') out.staleness = argv[++i] ?? '';
     else if (!argv[i].startsWith('--') && !out.repo) out.repo = resolve(argv[i]);
     else throw new UsageError(USAGE);
   }
   if (!out.repo) throw new UsageError(USAGE);
   if (out.profile && !['lite', 'full'].includes(out.profile)) throw new UsageError(USAGE);
   if (out.tools && (!out.tools.length || out.tools.some((t) => !TOOLS.includes(t)))) throw new UsageError(USAGE);
-  if (out.staleness && !['warn', 'strict'].includes(out.staleness)) throw new UsageError(USAGE);
+  if (out.staleness !== null && !['warn', 'strict'].includes(out.staleness)) throw new UsageError(USAGE);
   return out;
 }
 

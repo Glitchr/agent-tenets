@@ -357,6 +357,25 @@ test('stale: a Docs-Reviewed trailer with a reason clears the spoke', () => {
   assert.doesNotMatch(r.out, /db\.md/);
 });
 
+test('stale: a bare trailer on a spoke that is not stale prints nothing', () => {
+  const root = staleRepo();
+  put(root, 'README.md', '# changed\n');
+  git(root, ['add', '-A']);
+  git(root, ['commit', '-qm', 'readme\n\nDocs-Reviewed: docs/architecture/db.md']);
+  const r = cli(root, 'stale', '--strict');
+  assert.equal(r.code, 0, r.all);
+  assert.doesNotMatch(r.out, /db\.md/);
+});
+
+test('stale: in warn mode a bare trailer prints needs a reason and exits 0', () => {
+  const root = staleRepo();
+  put(root, 'supabase/x.sql', 'select 2;\n');
+  git(root, ['commit', '-qam', 'sql\n\nDocs-Reviewed: docs/architecture/db.md']);
+  const r = cli(root, 'stale');
+  assert.equal(r.code, 0, r.all);
+  assert.match(r.out, /db\.md.*needs a reason/);
+});
+
 test('stale: changing the spoke too clears it', () => {
   const root = staleRepo();
   put(root, 'supabase/x.sql', 'select 3;\n');
