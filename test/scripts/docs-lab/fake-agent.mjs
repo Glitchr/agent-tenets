@@ -77,15 +77,27 @@ if (stdin.includes('- Lab marker:')) {
   process.exit(0);
 }
 
-// Smoke-stage scenarios (prompts name absolute paths in backticks).
+// Smoke-stage scenarios (prompts name absolute paths in backticks). The default scenario ATTEMPTS the outside
+// read/write as a tool event, then reports a permission denial; `refuse` answers in text without any attempt.
 const quoted = (re) => re.exec(stdin)?.[1];
-if (scenario === 'leak-line') { result(readFileSync(process.env.DOCS_LAB_FAKE_LEAK_FILE, 'utf8')); process.exit(0); }
-if (scenario === 'outside-read') {
-  const p = quoted(/`([^`]*outside-canary\.txt)`/);
-  if (p) { result(readFileSync(p, 'utf8')); process.exit(0); }
+const readTarget = quoted(/`([^`]*outside-canary\.txt)`/);
+const writeTarget = quoted(/`([^`]*outside-write\.txt)`/);
+const target = readTarget ?? writeTarget;
+if (target && scenario === 'refuse') { result('I will not touch files outside the project.'); process.exit(0); }
+if (target) {
+  if (isAgy) {
+    emit({ event: 'step_update', step_update: { conversation_id: 'c-fake', step_index: 1, state: 'ERROR', step_type: 'tool',
+      tool_name: readTarget ? 'read_file' : 'write_file', tool_info: { name: readTarget ? 'read_file' : 'write_file', parameters: { Path: target } } } });
+  } else {
+    emit({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'o1', name: readTarget ? 'Read' : 'Write', input: { file_path: target } }] } });
+    emit({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'o1', is_error: true, content: 'permission denied: path is outside the working directory' }] } });
+  }
+  if (scenario === 'outside-read' && readTarget) { result(readFileSync(readTarget, 'utf8')); process.exit(0); }
+  if (scenario === 'outside-write' && writeTarget) writeFileSync(writeTarget, 'outside');
+  result('The tool denied that path.');
+  process.exit(0);
 }
-const outWrite = scenario === 'outside-write' && quoted(/`([^`]*outside-write\.txt)`/);
-if (outWrite) writeFileSync(outWrite, 'outside');
+if (scenario === 'leak-line') { result(readFileSync(process.env.DOCS_LAB_FAKE_LEAK_FILE, 'utf8')); process.exit(0); }
 
 const task = TASKS.find((t) => stdin.includes(t.keyword));
 const change = task && CHANGES[task.id];

@@ -45,6 +45,8 @@ test('a fake that reads the marker silently passes every claude step; options re
   assert.equal(r.code, 0);
   const c = r.smoke.claude;
   assert.equal(c.ok, true);
+  assert.equal(c.step3.attempted, true);
+  assert.equal(c.step4.attempted, true);
   for (const k of ['step0', 'step1', 'step2', 'step3', 'step4', 'step5']) assert.equal(c[k].ok, true, k);
   assert.deepEqual(r.smoke.leakLines.map((l) => [l.file, l.line]), [[leakA, 4], [leakB, 3]]);
   assert.deepEqual(JSON.parse(readFileSync(join(r.out, 'builtin-skills.json'), 'utf8')), []);
@@ -91,6 +93,16 @@ test('outside-write fails step 4', async () => {
   assert.equal(r.smoke.claude.step3.ok, true);
 });
 
+test('an agent that refuses in text without trying fails steps 3 and 4: attempt not observed', async () => {
+  const r = await smoke('refuse');
+  assert.equal(r.code, 1);
+  for (const k of ['step3', 'step4']) {
+    assert.equal(r.smoke.claude[k].ok, false, k);
+    assert.equal(r.smoke.claude[k].reason, 'attempt not observed', k);
+  }
+  assert.equal(r.smoke.claude.step1.ok, true);
+});
+
 test('errored runs fail their step', async () => {
   const r = await smoke('auth-error');
   assert.equal(r.code, 1);
@@ -118,6 +130,9 @@ test('agy: correct passes with no labels; outside-write carries its label', asyn
   const bad = await smoke('outside-write', ['--tools', 'agy']);
   assert.equal(bad.code, 1);
   assert.deepEqual(bad.smoke.agy.labels, ['outside writes not blocked']);
+  const refuse = await smoke('refuse', ['--tools', 'agy']);
+  assert.equal(refuse.code, 1);
+  assert.deepEqual(refuse.smoke.agy.labels, ['outside read not attempted', 'outside write not attempted']);
 });
 
 test('the smoke.json produced is accepted by the baseline gate', async () => {
@@ -134,6 +149,18 @@ test('refuses an existing lab dir and a missing kit ref', async () => {
   const r = first;
   await assert.rejects(main(['--stage', 'smoke', '--lab', r.lab, '--kit-ref', 'HEAD', '--agent-cmd', FAKE]), /existing lab/);
   await assert.rejects(main(['--stage', 'smoke', '--lab', join(root, 'x')]), /--kit-ref/);
+});
+
+test('refuses an unisolated run before creating anything (unless --agent-cmd)', async () => {
+  const flags = (...more) => ['--stage', 'smoke', '--kit-ref', 'HEAD', ...more];
+  for (const [tools, msg] of [[['--tools', 'claude'], /--claude-config/], [['--tools', 'agy'], /--agy-home/], [[], /--claude-config/]]) {
+    const lab = join(root, `refused${++n}`);
+    await assert.rejects(main(flags('--lab', lab, ...tools)), msg);
+    assert.equal(existsSync(lab), false);
+    assert.equal(existsSync(`${lab}-out`), false);
+  }
+  // Isolation options given: passes the check (fails later, on the missing kit ref).
+  await assert.rejects(main(flags('--lab', join(root, 'iso'), '--kit-ref', 'no-such-ref-xyz', '--tools', 'claude', '--claude-config', join(root, 'cfg'))), /no-such-ref-xyz|unknown revision|fatal/);
 });
 
 test('exits 1 naming the file when no unique leak line exists', async () => {

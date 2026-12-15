@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, renameSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { childEnv, git } from './proc.mjs';
 
 /**
@@ -29,14 +29,8 @@ export async function extractKit(repoRoot, ref, dest) {
   return { sha };
 }
 
-/**
- * Copy the fixture to `<trialDir>/repo`, make `hub.md` its `AGENTS.md`, init git with the lab
- * identity, install the pinned kit, and commit the result as `baseline` through the kit's hooks.
- */
-export function prepareTrial({ kitSrc, fixtureDir, trialDir }) {
-  if (existsSync(trialDir)) throw new Error(`refusing existing trial directory: ${trialDir}`);
-  const repo = join(trialDir, 'repo');
-  mkdirSync(trialDir, { recursive: true });
+/** Build the baseline repo at `repo` (not yet existing): fixture, lab git identity, installed kit, one commit. */
+function buildRepo({ kitSrc, fixtureDir, repo }) {
   cpSync(fixtureDir, repo, { recursive: true });
   renameSync(join(repo, 'hub.md'), join(repo, 'AGENTS.md'));
   git(repo, ['init', '-q']);
@@ -50,5 +44,29 @@ export function prepareTrial({ kitSrc, fixtureDir, trialDir }) {
   git(repo, ['config', 'core.hooksPath', '.githooks']);
   git(repo, ['add', '-A']);
   git(repo, ['commit', '-q', '-m', 'baseline']);
+}
+
+/**
+ * Build the baseline repo once at `templateDir` (exactly what `prepareTrial` produces); trials then copy
+ * it with `prepareTrial({ template })` instead of reinstalling the kit each time.
+ */
+export function prepareTemplate({ kitSrc, fixtureDir, templateDir }) {
+  if (existsSync(templateDir)) throw new Error(`refusing existing template directory: ${templateDir}`);
+  mkdirSync(dirname(templateDir), { recursive: true });
+  buildRepo({ kitSrc, fixtureDir, repo: templateDir });
+  return templateDir;
+}
+
+/**
+ * Create `<trialDir>/repo`: the fixture with `hub.md` as its `AGENTS.md`, git with the lab identity, the
+ * pinned kit installed, committed as `baseline` through the kit's hooks. With `template` (from
+ * `prepareTemplate`) the repo is a copy of it, `.git` included, which gives the same files and commit.
+ */
+export function prepareTrial({ kitSrc, fixtureDir, trialDir, template }) {
+  if (existsSync(trialDir)) throw new Error(`refusing existing trial directory: ${trialDir}`);
+  const repo = join(trialDir, 'repo');
+  mkdirSync(trialDir, { recursive: true });
+  if (template) cpSync(template, repo, { recursive: true });
+  else buildRepo({ kitSrc, fixtureDir, repo });
   return { repo, baselineSha: git(repo, ['rev-parse', 'HEAD']).trim() };
 }

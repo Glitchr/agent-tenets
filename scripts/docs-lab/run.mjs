@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { claudeFlagsJson, commandFromConfig, trialStatus } from './lib/agents.mjs';
+import { claudeFlagsJson, commandFromConfig, requireIsolation, trialStatus } from './lib/agents.mjs';
 import { collectArtifacts } from './lib/artifacts.mjs';
 import { isEntry } from './lib/entry.mjs';
 import { resolveLabDir } from './lib/labdir.mjs';
@@ -12,7 +12,7 @@ import { runAgent } from './lib/exec.mjs';
 import { runSmoke } from './lib/smoke.mjs';
 import { coveringSets } from './lib/spokes.mjs';
 import { cliVersion } from './lib/transcript.mjs';
-import { extractKit, prepareTrial } from './lib/trial.mjs';
+import { extractKit, prepareTemplate, prepareTrial } from './lib/trial.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, '..', '..');
@@ -81,6 +81,7 @@ function checkSmoke(o, kitSha) {
 }
 
 async function baseline(o) {
+  requireIsolation(o);
   const kitSha = git(REPO_ROOT, ['rev-parse', `${o.kitRef}^{commit}`]).trim();
   checkSmoke(o, kitSha);
   const { lab, out } = resolveLabDir(o.lab, REPO_ROOT);
@@ -92,6 +93,7 @@ async function baseline(o) {
   mkdirSync(out, { recursive: true });
   const kitSrc = join(lab, 'kit-src');
   await extractKit(REPO_ROOT, kitSha, kitSrc);
+  const template = prepareTemplate({ kitSrc, fixtureDir: FIXTURE, templateDir: join(lab, 'template') });
   const flagsFile = join(lab, 'claude-flags.json');
   writeFileSync(flagsFile, claudeFlagsJson());
   const cliVersions = Object.fromEntries(o.tools.map((t) => [t, o.agentCmd ? 'fake' : cliVersion(t)]));
@@ -111,7 +113,7 @@ async function baseline(o) {
     const outDir = join(out, tool, task.id, dir);
     let status;
     try {
-      const { repo, baselineSha } = prepareTrial({ kitSrc, fixtureDir: FIXTURE, trialDir: join(lab, tool, task.id, dir) });
+      const { repo, baselineSha } = prepareTrial({ kitSrc, fixtureDir: FIXTURE, trialDir: join(lab, tool, task.id, dir), template });
       const a = cfg.agents[tool];
       const command = commandFromConfig(tool, a, o, flagsFile);
       const res = await runAgent({ command, cwd: repo, prompt: task.prompt, timeoutMs: cfg.timeoutMs });
