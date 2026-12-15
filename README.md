@@ -7,7 +7,7 @@
 
 An Agent Skill that turns a repo's docs into a short `AGENTS.md` that Claude Code, Codex and
 Antigravity load natively, plus one doc per subsystem written from the code, and installs a kit of checks, git hooks and agent guards
-that keeps them that way.
+that checks their structure on every commit and reports spokes whose code changed without them.
 
 Measured on Claude Code and Antigravity's agy CLI. Codex reads the same `AGENTS.md` natively, and the
 kit enforces the size limit Codex's docs give, which was not measured here. Cursor and Copilot read
@@ -106,7 +106,7 @@ The skill writes the docs once. After that, the kit in `.agents/kit/` does the u
 | --- | --- |
 | `pre-commit` | `check --staged`: hub budget (K1), no `CLAUDE.md` (K2), kit-owned files untouched (K3), dead links and paths (K5), law-line length (K6), every spoke linked from the hub (K8), and four more |
 | `commit-msg` | a commit that removes or rewrites a law line needs a `Rules-Changed:` trailer saying why (`"rulesChangedTrailer": "off"` in `config.json`, kit 2.2.0+, turns this off) |
-| `pre-push` | lists spokes whose `covers:` files changed without them |
+| `pre-push` | lists spokes whose `covers:` files changed without them; a `Docs-Reviewed: <spoke> <reason>` trailer on a commit in the range clears a spoke |
 | each Write, Edit or shell call | the guard denies creating `CLAUDE.md`, growing the hub past budget, editing kit-owned files, `--no-verify` or `HUSKY=0`, and a `config.json` edit that turns `ci` off, switches `profile` to `lite`, turns `rulesChangedTrailer` off, moves `staleness` or `referenceCheck` back to `warn`, or removes a tool from `tools` |
 
 Add a `CLAUDE.md` and the commit stops:
@@ -121,6 +121,8 @@ A clean repo prints nothing and exits 0.
 The `lite` profile runs the commit checks only; `full` adds the `commit-msg` and `pre-push` hooks.
 Switching later is a one-line edit to `.agents/kit/config.json`; going from `full` to `lite` is the
 owner's edit, since the guard denies an agent.
+
+The kit checks shape and reports untouched spokes; it does not check that a spoke's content is correct. Review does.
 
 ## Where the rules come from
 
@@ -137,6 +139,7 @@ run against the tool. "Documented" means the vendor's docs say so and nobody her
 | A `Rules-Changed:` trailer when a law line goes | taste | | `"rulesChangedTrailer": "off"` (kit 2.2.0+), or `"profile": "lite"`; the owner sets either, the guard denies an agent |
 | `covers:` frontmatter and the Domains index (K8) | taste | | `"profile": "lite"` drops K8 |
 | The guard protects the kit's own files and hooks | taste: a design choice | | not configurable |
+| A stale spoke fails the push (strict) | taste | | `--staleness strict` on install, or `staleness` in `config.json`; only the owner moves it back to `warn` |
 | Node 22 or newer | the floor CI tests (Node 22 and 24), not a measured need | | not configurable |
 
 ## Cursor and Copilot

@@ -61,7 +61,7 @@ The guard (G1-G4) denies, as an agent writes, a `CLAUDE.md`, an edit that pushes
 ## Trailers
 
 {{/full}}{{#trailer}}- `Rules-Changed: <reason>` is required on a commit that removes or rewrites a law line. Rerun the commit with `git commit --trailer "Rules-Changed: <reason>"`. Moving a line from the hub to a directory file keeps the text and needs none.
-{{/trailer}}{{#full}}- `Docs-Reviewed: <spoke path>` on any commit in the pushed range clears that spoke's staleness report. With `staleness: "strict"` in `config.json`, a stale spoke fails the push; `warn` only prints it.
+{{/trailer}}{{#full}}- `Docs-Reviewed: <spoke path> <reason>` on any commit in the pushed range clears that spoke's staleness report; a trailer without a reason clears nothing. With `staleness: "strict"` in `config.json`, a stale spoke fails the push; `warn` only prints it.
 {{/full}}
 
 ## Bypassing hooks
@@ -83,7 +83,7 @@ It catches what the git hooks missed (a hook skipped by mistake, a contributor w
 2. Review changes to `.github/workflows/agent-docs.yml`, `.agents/`, `.claude/` and the git hook directories (`.githooks/`, `.husky/`) as code; a CODEOWNERS entry does it.
 3. Leave its action versions to kit upgrades. A Dependabot or Renovate pull request that bumps them fails the check; list the file in Dependabot's `exclude-paths` for the github-actions ecosystem, or close those pull requests.
 
-Staleness fails the check only under `"staleness": "strict"`; otherwise it prints. `Docs-Reviewed:` trailers on the pull request's commits clear the CI report too.
+Staleness fails the check only under `"staleness": "strict"`; otherwise it prints. `Docs-Reviewed: <spoke path> <reason>` trailers on the pull request's commits clear the CI report too.
 {{/ci}}
 
 ## Claude launch directory

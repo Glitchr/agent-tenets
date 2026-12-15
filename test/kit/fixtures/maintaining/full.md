@@ -56,7 +56,7 @@ The guard (G1-G4) denies, as an agent writes, a `CLAUDE.md`, an edit that pushes
 ## Trailers
 
 - `Rules-Changed: <reason>` is required on a commit that removes or rewrites a law line. Rerun the commit with `git commit --trailer "Rules-Changed: <reason>"`. Moving a line from the hub to a directory file keeps the text and needs none.
-- `Docs-Reviewed: <spoke path>` on any commit in the pushed range clears that spoke's staleness report. With `staleness: "strict"` in `config.json`, a stale spoke fails the push; `warn` only prints it.
+- `Docs-Reviewed: <spoke path> <reason>` on any commit in the pushed range clears that spoke's staleness report; a trailer without a reason clears nothing. With `staleness: "strict"` in `config.json`, a stale spoke fails the push; `warn` only prints it.
 
 ## Bypassing hooks
 

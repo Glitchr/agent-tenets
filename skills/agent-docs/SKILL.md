@@ -126,6 +126,7 @@ Use the question tool for the decisions that shape the rest. Lead each with your
   agy CLI, Antigravity IDE, Codex, Cursor, Copilot, other). An existing `CLAUDE.md` or `AGENTS.md` shows one
   person's tool, not the team's. If the owner does not know, use the **portable default**: the Claude and
   agy adapters plus the agy and Codex budgets, which is `--tools claude-code,agy,codex`.
+- **Who commits** (full profile): "Does anyone besides the owner commit here, by hand or through an agent?" Yes means `--staleness strict`: a stale spoke then fails the push instead of printing.
 - **A CI check** (default: off): a GitHub Actions workflow that runs the kit's checks on pull requests,
   the backstop for hooks an agent or a contributor skipped. It uses Actions minutes on a private repo,
   and it gates merges only once the owner makes its check required.
@@ -255,8 +256,10 @@ directory file exists. Never put a directory file under a vendored directory.
 2. Install, from anywhere, naming the repo and the step-1 answers:
 
    ```
-   node <skill>/scripts/install-kit.mjs <repo> --profile lite|full [--tools claude-code,agy,codex]
+   node <skill>/scripts/install-kit.mjs <repo> --profile lite|full [--tools claude-code,agy,codex] [--staleness strict]
    ```
+
+   Pass `--staleness strict` (fresh install, full profile) when step 1's "Who commits" answer was yes.
 
    `--tools` takes the step-1 inventory (the portable default is all three; leave out a tool nobody
    uses). The installer copies the kit to `<repo>/.agents/kit/`, writes `config.json` (kit version,
@@ -284,7 +287,7 @@ directory file exists. Never put a directory file under a vendored directory.
 `profile` in `config.json`, then `node .agents/kit/agent-docs.mjs sync`. Going from `full` to `lite`
 is the owner's edit: the guard denies it to an agent, so tell the owner instead of making it.
 Removing a tool from `tools`, or moving `staleness` or `referenceCheck` back to `warn`, is also the
-owner's edit: tell the owner instead of making it.
+owner's edit: tell the owner instead of making it. On an upgrade, ask the step 1 "Who commits" question too; on yes, tell the owner to set `"staleness": "strict"` in `config.json` (tightening is allowed; loosening is the owner's).
 
 **Files the kit writes.** `sync` owns these generated parts, so never hand-edit them: `.agents/hooks.json` entries under the
 reserved `agent-docs-*` keys, `.claude/rules/<dir>.md` adapters, the kit's keys in `.claude/settings.json`

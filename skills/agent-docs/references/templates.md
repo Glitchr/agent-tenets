@@ -233,7 +233,7 @@ repo's source of truth; people and agents edit it. Step 9 sets `lawSections`, an
 - `lawSections`: heading names of the hub's law sections, matched by prefix with any leading number
   removed (`"Critical rules"` matches `## 3. Critical rules`).
 - `lawLineMaxChars`: the K6 limit, counted on the normalized line with its link markdown.
-- `staleness`: `warn` prints stale spokes on push; `strict` fails the push. Only the owner moves it back to `warn`.
+- `staleness`: `warn` prints stale spokes on push; `strict` fails the push; set by `install-kit.mjs --staleness strict` on a fresh install. Only the owner moves it back to `warn`.
 - `referenceCheck`: `warn` until `check` runs clean, then `error` (step 9). Only the owner moves it back to `warn`.
 - `referenceAllowlist`: references K5 should skip.
 - `ci`: `none`, or `github` to have `sync` write `.github/workflows/agent-docs.yml`, which runs the
