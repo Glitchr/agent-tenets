@@ -45,7 +45,7 @@ test('baseline runs every trial, reruns the errored one once, and grades', async
     assert.ok(existsSync(join(out, 'claude', d, 'result.json')), d);
     assert.ok(existsSync(join(lab, 'claude', d, 'repo')), d);
   }
-  const s = JSON.parse(readFileSync(join(out, 'summary.json'), 'utf8'));
+  const s = JSON.parse(readFileSync(join(out, 'run.json'), 'utf8'));
   assert.equal(s.stage, 'baseline');
   assert.equal(s.kitSha, sha);
   assert.equal(s.trials.length, 5);
@@ -56,6 +56,10 @@ test('baseline runs every trial, reruns the errored one once, and grades', async
   assert.ok(existsSync(join(lab, 'claude-flags.json')));
   assert.equal(grade(['--out', out, '--smoke', smoke]), 0);
   const g = JSON.parse(readFileSync(join(out, 'summary.json'), 'utf8'));
+  assert.deepEqual(g.run.coveringSets.M1, ['docs/architecture/orders.md']);
+  assert.equal(g.run.kitSha, sha);
+  assert.match(readFileSync(join(out, 'summary.md'), 'utf8'), /## Run[\s\S]*M1: docs\/architecture\/orders.md/);
+  assert.equal(JSON.parse(readFileSync(join(out, 'run.json'), 'utf8')).stage, 'baseline');
   const m1 = g.summary.claude.M1;
   assert.equal(m1.correct, 2);
   assert.equal(m1.reruns, 1);
@@ -82,4 +86,31 @@ test('refuses mismatched smoke options, naming the field', async () => {
   assert.equal(existsSync(lab), false);
   await assert.rejects(main(args(lab, bad({ kitSha: 'deadbeef' }))), /kitSha/);
   assert.equal(existsSync(lab), false);
+});
+
+test('a claude-only baseline ignores a different agyHome', async () => {
+  const lab = join(root, 'lab5');
+  const smoke = smokeDir('smoke5', { options: { kitRef: 'HEAD', kitSha: sha, claudeConfig: null, agyHome: resolve('/elsewhere'), noClaudeaiMcp: false } });
+  process.env.DOCS_LAB_FAKE = 'correct';
+  try {
+    assert.equal(await main(args(lab, smoke, ['--trials', '1', '--tasks', 'C1'])), 0);
+  } finally { delete process.env.DOCS_LAB_FAKE; }
+  assert.ok(existsSync(join(`${lab}-out`, 'run.json')));
+});
+
+test('a trial that throws is recorded errored, rerun, and the run completes', async () => {
+  const lab = join(root, 'lab6');
+  const smoke = smokeDir('smoke6');
+  process.env.DOCS_LAB_FAKE = 'correct';
+  process.env.DOCS_LAB_FAKE_BREAK_ONCE = join(root, 'break-counter');
+  try {
+    assert.equal(await main(args(lab, smoke, ['--trials', '1', '--tasks', 'C1'])), 0);
+  } finally { delete process.env.DOCS_LAB_FAKE; delete process.env.DOCS_LAB_FAKE_BREAK_ONCE; }
+  const out = `${lab}-out`;
+  const run = JSON.parse(readFileSync(join(out, 'run.json'), 'utf8'));
+  assert.deepEqual(run.trials.map((x) => [x.dir, x.status]), [['0', 'errored'], ['0-r1', 'completed']]);
+  assert.ok(run.finishedAt);
+  const crashed = JSON.parse(readFileSync(join(out, 'claude', 'C1', '0', 'result.json'), 'utf8'));
+  assert.equal(crashed.status, 'errored');
+  assert.ok(crashed.error);
 });

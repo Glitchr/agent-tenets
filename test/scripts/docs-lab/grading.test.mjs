@@ -142,3 +142,11 @@ test('renderSummary lists rows, totals and the verdict', () => {
   const md = renderSummary(summary, decide(summary));
   assert.match(md, /\| claude \| M1 \|/); assert.match(md, /no-nudge/); assert.match(md, /agy.*not run/);
 });
+
+test('renderSummary adds a Run section when run metadata is given', () => {
+  const summary = { claude: { M1: row() } };
+  const run = { kitRef: 'HEAD', kitSha: 'abc123', cliVersions: { claude: '1.2.3' }, coveringSets: { M1: ['docs/architecture/orders.md'] } };
+  const md = renderSummary(summary, decide(summary), run);
+  assert.match(md, /## Run[\s\S]*abc123[\s\S]*claude 1\.2\.3[\s\S]*M1: docs\/architecture\/orders\.md/);
+  assert.doesNotMatch(renderSummary(summary, decide(summary)), /## Run/);
+});

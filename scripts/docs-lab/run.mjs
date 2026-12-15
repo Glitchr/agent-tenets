@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agentCommand, claudeFlagsJson, trialStatus } from './lib/agents.mjs';
@@ -69,7 +69,10 @@ function checkSmoke(o, kitSha) {
   const smoke = JSON.parse(readFileSync(join(o.smoke, 'smoke.json'), 'utf8'));
   if (o.tools.includes('claude') && smoke.claude?.ok !== true) throw new Error('smoke: claude is not ok');
   if (o.tools.includes('agy') && smoke.agy?.ok !== true && !o.acceptAgyLabels) throw new Error('smoke: agy is not ok (pass --accept-agy-labels to accept its labels)');
-  const want = { kitRef: o.kitRef, kitSha, claudeConfig: o.claudeConfig ?? null, agyHome: o.agyHome ?? null, noClaudeaiMcp: o.noClaudeaiMcp };
+  // A tool's isolation options matter only when that tool runs.
+  const want = { kitRef: o.kitRef, kitSha };
+  if (o.tools.includes('claude')) Object.assign(want, { claudeConfig: o.claudeConfig ?? null, noClaudeaiMcp: o.noClaudeaiMcp });
+  if (o.tools.includes('agy')) want.agyHome = o.agyHome ?? null;
   for (const [k, v] of Object.entries(want)) {
     const got = smoke.options?.[k] ?? null;
     if (got !== v) throw new Error(`smoke options mismatch on ${k}: smoke has ${JSON.stringify(got)}, baseline has ${JSON.stringify(v)}`);
@@ -93,16 +96,38 @@ async function baseline(o) {
   const cliVersions = Object.fromEntries(o.tools.map((t) => [t, o.agentCmd ? 'fake' : cliVersion(t)]));
 
   const trials = [];
+  const run = {
+    stage: 'baseline', kitRef: o.kitRef, kitSha, smoke: o.smoke,
+    tasksSha256: createHash('sha256').update(tasksRaw).digest('hex'),
+    coveringSets: await coveringSets({ kitSrc, fixtureDir: FIXTURE, tasks }),
+    cliVersions, startedAt, finishedAt: null, trials,
+  };
+  // Rewritten after every trial so a late failure keeps the bookkeeping.
+  const saveRun = () => writeFileSync(join(out, 'run.json'), `${JSON.stringify(run, null, 2)}\n`);
+  saveRun();
+
   const runOne = async (tool, task, n, dir) => {
-    const { repo, baselineSha } = prepareTrial({ kitSrc, fixtureDir: FIXTURE, trialDir: join(lab, tool, task.id, dir) });
-    const a = cfg.agents[tool];
-    const command = agentCommand(tool, { model: a.model, effort: a.effort, tools: a.tools, flagsFile, claudeConfig: o.claudeConfig,
-      agyIsolation: null, noClaudeaiMcp: o.noClaudeaiMcp, agentCmd: o.agentCmd });
-    const run = await runAgent({ command, cwd: repo, prompt: task.prompt, timeoutMs: cfg.timeoutMs });
-    const status = trialStatus(tool, run);
-    collectArtifacts({ repo, baselineSha, outDir: join(out, tool, task.id, dir), run, status,
-      meta: { tool, task: task.id, trial: n, cliVersion: cliVersions[tool], kitSha } });
+    const outDir = join(out, tool, task.id, dir);
+    let status;
+    try {
+      const { repo, baselineSha } = prepareTrial({ kitSrc, fixtureDir: FIXTURE, trialDir: join(lab, tool, task.id, dir) });
+      const a = cfg.agents[tool];
+      const command = agentCommand(tool, { model: a.model, effort: a.effort, tools: a.tools, flagsFile, claudeConfig: o.claudeConfig,
+        agyIsolation: null, noClaudeaiMcp: o.noClaudeaiMcp, agentCmd: o.agentCmd });
+      const res = await runAgent({ command, cwd: repo, prompt: task.prompt, timeoutMs: cfg.timeoutMs });
+      status = trialStatus(tool, res);
+      collectArtifacts({ repo, baselineSha, outDir, run: res, status,
+        meta: { tool, task: task.id, trial: n, cliVersion: cliVersions[tool], kitSha } });
+    } catch (err) {
+      status = 'errored';
+      // Record the crash without touching anything already saved.
+      if (!existsSync(join(outDir, 'result.json'))) {
+        mkdirSync(outDir, { recursive: true });
+        writeFileSync(join(outDir, 'result.json'), `${JSON.stringify({ tool, task: task.id, trial: n, status, error: String(err?.message ?? err), kitSha }, null, 2)}\n`);
+      }
+    }
     trials.push({ tool, task: task.id, trial: n, dir, status });
+    saveRun();
     console.log(`${tool} ${task.id} ${dir} ${status}`);
     return status;
   };
@@ -113,13 +138,8 @@ async function baseline(o) {
       }
     }
   }
-  const summary = {
-    stage: 'baseline', kitRef: o.kitRef, kitSha, smoke: o.smoke,
-    tasksSha256: createHash('sha256').update(tasksRaw).digest('hex'),
-    coveringSets: await coveringSets({ kitSrc, fixtureDir: FIXTURE, tasks }),
-    cliVersions, startedAt, finishedAt: new Date().toISOString(), trials,
-  };
-  writeFileSync(join(out, 'summary.json'), `${JSON.stringify(summary, null, 2)}\n`);
+  run.finishedAt = new Date().toISOString();
+  saveRun();
   return 0;
 }
 
