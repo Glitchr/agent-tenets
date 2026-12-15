@@ -96,6 +96,16 @@ export function trialStatus(tool, r) {
 }
 
 /**
+ * Refuse a run that would use the owner's own profile: claude needs `--claude-config` and agy `--agy-home`,
+ * unless `--agent-cmd` swaps in the test fake. Shared by smoke and baseline; call before creating anything.
+ */
+export function requireIsolation(o) {
+  if (o.agentCmd) return;
+  if (o.tools.includes('claude') && !o.claudeConfig) throw new Error('--claude-config is required to run claude (it must not use the default profile)');
+  if (o.tools.includes('agy') && !o.agyHome) throw new Error('--agy-home is required to run agy (it must not use the default profile)');
+}
+
+/**
  * The command for one tool from its `tasks.json` entry `a` and the run options (`flagsFile`, `claudeConfig`,
  * `agyHome`, `noClaudeaiMcp`, `agentCmd`); shared by the baseline and smoke stages.
  */

@@ -2,11 +2,11 @@ import '../../kit/testkit.mjs';
 import { makeRepo, cleanup } from '../../kit/testkit.mjs';
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, realpathSync } from 'node:fs';
+import { existsSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { childEnv, git } from '../../../scripts/docs-lab/lib/proc.mjs';
-import { extractKit, prepareTrial } from '../../../scripts/docs-lab/lib/trial.mjs';
+import { extractKit, prepareTemplate, prepareTrial } from '../../../scripts/docs-lab/lib/trial.mjs';
 
 after(cleanup);
 
@@ -42,6 +42,32 @@ test('extractKit unpacks the pinned skill and refuses an existing dest', async (
   assert.equal(sha, git(ROOT, ['rev-parse', 'HEAD^{commit}']).trim());
   assert.ok(existsSync(join(dest, 'skills', 'agent-docs', 'kit', 'VERSION')));
   await assert.rejects(extractKit(ROOT, 'HEAD', dest), /refusing/);
+});
+
+test('a trial copied from a template matches a built one and its hooks resolve inside the copy', async () => {
+  const kitSrc = fresh('kit');
+  await extractKit(ROOT, 'HEAD', kitSrc);
+  const built = prepareTrial({ kitSrc, fixtureDir: FIXTURE, trialDir: fresh('built') });
+  const templateDir = prepareTemplate({ kitSrc, fixtureDir: FIXTURE, templateDir: fresh('template') });
+  assert.throws(() => prepareTemplate({ kitSrc, fixtureDir: FIXTURE, templateDir }), /refusing/);
+  const trialDir = fresh('copied');
+  const copy = prepareTrial({ kitSrc, fixtureDir: FIXTURE, trialDir, template: templateDir });
+  assert.equal(realpathSync.native(copy.repo), realpathSync.native(join(trialDir, 'repo')));
+  const files = (repo) => git(repo, ['ls-files']).split('\n').filter(Boolean).sort();
+  assert.deepEqual(files(copy.repo), files(built.repo));
+  assert.equal(git(copy.repo, ['rev-parse', 'HEAD^{tree}']).trim(), git(built.repo, ['rev-parse', 'HEAD^{tree}']).trim());
+  assert.equal(copy.baselineSha, git(copy.repo, ['rev-parse', 'HEAD']).trim());
+  assert.equal(git(copy.repo, ['status', '--porcelain']).trim(), '');
+  assert.equal(git(copy.repo, ['config', 'core.hooksPath']).trim(), '.githooks');
+  const hooks = realpathSync.native(resolve(copy.repo, git(copy.repo, ['rev-parse', '--git-path', 'hooks']).trim().replace(/^\.githooks/, '.githooks')));
+  assert.ok(hooks.startsWith(realpathSync.native(copy.repo)), 'hooks path inside the copy');
+  assert.ok(existsSync(join(copy.repo, '.githooks', 'pre-commit')));
+  // A commit in the copy leaves the template untouched.
+  writeFileSync(join(copy.repo, 'note.txt'), 'x');
+  git(copy.repo, ['add', '-A']);
+  const before = git(templateDir, ['rev-parse', 'HEAD']).trim();
+  git(copy.repo, ['commit', '-q', '-m', 'probe']);
+  assert.equal(git(templateDir, ['rev-parse', 'HEAD']).trim(), before);
 });
 
 test('prepareTrial builds a committed fixture repo with the kit installed', async () => {

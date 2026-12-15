@@ -32,6 +32,15 @@ function smokeDir(name, patch = {}) {
 const args = (lab, smoke, more = []) => ['--stage', 'baseline', '--lab', lab, '--smoke', smoke, '--kit-ref', 'HEAD',
   '--agent-cmd', FAKE, '--trials', '2', '--tasks', 'M1,C1', '--tools', 'claude', ...more];
 
+test('baseline refuses an unisolated run before creating anything', async () => {
+  const smoke = smokeDir('smoke-iso');
+  const base = (tools, ...more) => ['--stage', 'baseline', '--lab', join(root, 'lab-iso'), '--smoke', smoke, '--kit-ref', 'HEAD', '--tools', tools, ...more];
+  await assert.rejects(main(base('claude')), /--claude-config/);
+  await assert.rejects(main(base('agy')), /--agy-home/);
+  await assert.rejects(main(base('claude,agy', '--claude-config', join(root, 'cfg'))), /--agy-home/);
+  assert.equal(existsSync(join(root, 'lab-iso')), false);
+});
+
 test('baseline runs every trial, reruns the errored one once, and grades', async () => {
   const lab = join(root, 'lab1');
   const smoke = smokeDir('smoke1');
