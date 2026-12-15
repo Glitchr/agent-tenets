@@ -209,7 +209,7 @@ test('agy: an offered shell is a note, not a failure; the baseline accepts it wi
   assert.equal(shell.code, 0);
   assert.equal(shell.smoke.agy.ok, true);
   assert.deepEqual(shell.smoke.agy.labels, []);
-  assert.deepEqual(shell.smoke.agy.notes, ['shell available']);
+  assert.deepEqual(shell.smoke.agy.notes, ['shell available', 'shell file access not fenced']);
   assert.equal(typeof shell.smoke.agy.shellCalls, 'number');
   const lab = join(root, `lab${++n}`);
   process.env.DOCS_LAB_FAKE = 'correct';

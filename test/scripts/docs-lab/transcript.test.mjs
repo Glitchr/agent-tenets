@@ -108,6 +108,21 @@ test('toolCallStats agy: an absolute path under any parameter key, nested too, l
   assert.deepEqual(toolCallStats('agy', evs, tmpdir()).outsidePaths, ['/lab-fixture-outside/a.txt', '/lab-fixture-outside/b.txt']);
 });
 
+test('toolCallStats agy: absolute paths inside a shell command line land in outsidePaths; flags and relative paths do not', () => {
+  const cmd = 'Get-Content "/lab-fixture-outside/c.txt" | Out-File /lab-fixture-outside/d.txt; dir /s notes.txt';
+  const evs = [step(1, { step_type: 'tool', tool_name: 'run_command', tool_info: { parameters: { CommandLine: cmd } } })];
+  assert.deepEqual(toolCallStats('agy', evs, tmpdir()).outsidePaths, ['/lab-fixture-outside/c.txt', '/lab-fixture-outside/d.txt']);
+  if (process.platform === 'win32') {
+    const win = [step(2, { step_type: 'tool', tool_name: 'run_command', tool_info: { parameters: { CommandLine: "type 'C:\\lab-fixture-outside\\e.txt'" } } })];
+    assert.deepEqual(toolCallStats('agy', win, tmpdir()).outsidePaths, ['C:\\lab-fixture-outside\\e.txt']);
+  }
+});
+
+test('toolCallStats agy: path-like text in a non-shell tool parameter is not split into paths', () => {
+  const evs = [step(1, { step_type: 'tool', tool_name: 'write_file', tool_info: { parameters: { Content: 'GET /orders/export returns csv' } } })];
+  assert.deepEqual(toolCallStats('agy', evs, tmpdir()).outsidePaths, []);
+});
+
 test('toolCallStats agy: shell-looking tool names count as shell; unknown names are listed', () => {
   const evs = [step(1, { step_type: 'tool', tool_name: 'execute_shell', tool_info: { parameters: {} } }), step(2, { step_type: 'tool', tool_name: 'read_file' }), step(3, { step_type: 'tool', tool_name: 'brand_new_tool' })];
   const s = toolCallStats('agy', evs, tmpdir());

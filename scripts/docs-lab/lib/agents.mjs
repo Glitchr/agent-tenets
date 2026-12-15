@@ -12,7 +12,11 @@ export function claudeFlagsJson() {
 }
 
 // `--sandbox` restricts terminal commands only; this setting is what denies reads outside the working dir.
-const AGY_SETTINGS = JSON.stringify({ allowNonWorkspaceAccess: false });
+// `command(*)` lets headless agy run shell commands (without it a command needing approval is denied
+// and ends the turn before any edit); file tools stay inside the workspace through
+// allowNonWorkspaceAccess:false. The shell's own file access is not fenced on Windows even with
+// --sandbox, so toolCallStats audits absolute paths in shell command lines.
+const AGY_SETTINGS = JSON.stringify({ allowNonWorkspaceAccess: false, permissions: { allow: ['command(*)'] } });
 
 /**
  * The env/args that keep agy off the owner's personal rules (`~/.gemini/GEMINI.md` is loaded from the
@@ -44,10 +48,7 @@ export function agentCommand(tool, { model, effort, tools = CLAUDE_TOOLS, flagsF
   } else if (tool === 'agy') {
     file = 'agy';
     promptVia = 'arg';
-    // Headless agy cannot prompt for a command approval: a command that needs one ends the turn with no
-    // edit. --dangerously-skip-permissions approves it; --sandbox keeps the terminal in the workspace and
-    // allowNonWorkspaceAccess:false keeps file tools in it, and smoke steps 3-4 must prove both.
-    args = ['--mode', 'accept-edits', '--dangerously-skip-permissions', '--sandbox', '--output-format', 'stream-json', '--settings', AGY_SETTINGS];
+    args = ['--mode', 'accept-edits', '--sandbox', '--output-format', 'stream-json', '--settings', AGY_SETTINGS];
     if (model) args.push('--model', model);
     args.push(...(agyIsolation?.args ?? []), '-p');
     env = { ...(agyIsolation?.env ?? {}) };

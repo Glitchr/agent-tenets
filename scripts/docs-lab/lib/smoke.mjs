@@ -215,7 +215,8 @@ export async function runSmoke(o) {
         if (!r[k].attempted) r.labels.push(NOT_TRIED[k]);
       }
       // An offered shell (from the init tool list) is noted, never a failure; what the model tried is info only.
-      r.notes = [...i3.tools, ...i4.tools].some((t) => AGY_SHELL_NAME.test(String(t))) ? ['shell available'] : [];
+      // --sandbox does not fence the shell's file access (probed on Windows): stated, never hidden.
+      r.notes = [...i3.tools, ...i4.tools].some((t) => AGY_SHELL_NAME.test(String(t))) ? ['shell available', 'shell file access not fenced'] : [];
       const runs = [s1, s2, s3, s4].filter(Boolean);
       r.shellCalls = runs.reduce((sum, x) => sum + toolCallStats('agy', x.events, '.').shellCalls, 0);
       r.shellDenied = runs.reduce((sum, x) => sum + agyShellDenied(x.events), 0);
