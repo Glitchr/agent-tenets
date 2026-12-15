@@ -201,3 +201,34 @@ test('install into a directory that is not a git repository refuses', () => {
   assert.match(r.stderr, /not a git repository|not the top of its git repository/);
   assert.equal(existsSync(join(dir, '.agents')), false);
 });
+
+test('--staleness strict on a fresh full install is written to config.json', () => {
+  const repo = makeRepo({ 'README.md': '# x\n' });
+  const r = node(INSTALL, [repo, '--profile', 'full', '--staleness', 'strict'], SKILL);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(JSON.parse(read(repo, '.agents/kit/config.json')).staleness, 'strict');
+});
+
+test('--staleness with --profile lite exits 1 with usage and writes nothing', () => {
+  const repo = makeRepo({ 'README.md': '# x\n' });
+  const r = node(INSTALL, [repo, '--profile', 'lite', '--staleness', 'strict'], SKILL);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /--staleness/);
+  assert.ok(!existsSync(join(repo, '.agents/kit')));
+});
+
+test('--staleness on an upgrade keeps config.json staleness and says so', () => {
+  const repo = makeRepo({ 'README.md': '# x\n' });
+  assert.equal(node(INSTALL, [repo, '--profile', 'full'], SKILL).status, 0);
+  const r = node(INSTALL, [repo, '--staleness', 'strict'], SKILL);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(JSON.parse(read(repo, '.agents/kit/config.json')).staleness, 'warn');
+  assert.match(r.stdout, /--staleness ignored: config\.json exists; edit staleness there/);
+});
+
+test('--staleness bogus exits 1 with usage', () => {
+  const repo = makeRepo({ 'README.md': '# x\n' });
+  const r = node(INSTALL, [repo, '--profile', 'full', '--staleness', 'bogus'], SKILL);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /--staleness warn\|strict/);
+});

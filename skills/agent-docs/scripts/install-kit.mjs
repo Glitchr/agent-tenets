@@ -16,22 +16,24 @@ import { samePath } from '../kit/lib/kitroot.mjs';
 
 const SKILL = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const KIT = join(SKILL, 'kit');
-const USAGE = 'usage: install-kit.mjs <repo> --profile lite|full [--tools claude-code,agy,codex]';
+const USAGE = 'usage: install-kit.mjs <repo> --profile lite|full [--tools claude-code,agy,codex] [--staleness warn|strict]';
 const TOOLS = ['claude-code', 'agy', 'codex'];
 
 class UsageError extends Error {}
 
 function parseArgs(argv) {
-  const out = { repo: null, profile: null, tools: null };
+  const out = { repo: null, profile: null, tools: null, staleness: null };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--profile') out.profile = argv[++i];
     else if (argv[i] === '--tools') out.tools = (argv[++i] ?? '').split(',').filter(Boolean);
+    else if (argv[i] === '--staleness') out.staleness = argv[++i];
     else if (!argv[i].startsWith('--') && !out.repo) out.repo = resolve(argv[i]);
     else throw new UsageError(USAGE);
   }
   if (!out.repo) throw new UsageError(USAGE);
   if (out.profile && !['lite', 'full'].includes(out.profile)) throw new UsageError(USAGE);
   if (out.tools && (!out.tools.length || out.tools.some((t) => !TOOLS.includes(t)))) throw new UsageError(USAGE);
+  if (out.staleness && !['warn', 'strict'].includes(out.staleness)) throw new UsageError(USAGE);
   return out;
 }
 
@@ -119,12 +121,13 @@ function assertToplevel(repo) {
 }
 
 function main(argv) {
-  const { repo, profile, tools } = parseArgs(argv);
+  const { repo, profile, tools, staleness } = parseArgs(argv);
   assertToplevel(repo);
   const kitDest = join(repo, '.agents', 'kit');
   const configPath = join(kitDest, 'config.json');
   const hasConfig = existsSync(configPath);
   if (!hasConfig && !profile) throw new UsageError(USAGE);
+  if (!hasConfig && staleness && profile !== 'full') throw new UsageError(`${USAGE}\n--staleness needs --profile full`);
 
   // Read and validate everything before the first write.
   let existingConfig = null;
@@ -166,9 +169,11 @@ function main(argv) {
     config = structuredClone(DEFAULT_CONFIG);
     config.profile = profile;
     if (tools) config.tools = tools;
+    if (staleness) config.staleness = staleness;
   }
   writeText(repo, `${KIT_REL}/config.json`, `${JSON.stringify(config, null, 2)}
 `);
+  if (existingConfig && staleness) process.stdout.write('--staleness ignored: config.json exists; edit staleness there\n');
   process.stdout.write(`installed kit ${version} into ${kitDest}
 `);
 
