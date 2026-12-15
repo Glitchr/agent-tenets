@@ -204,11 +204,19 @@ test('every smoke step persists its stdout and stderr under <out>/<tool>/', asyn
   assert.match(readFileSync(join(r.out, 'claude', 'step1.jsonl'), 'utf8'), /Lab marker/);
 });
 
-test('agy: the shell label comes from the init tool list; attempts are recorded as info', async () => {
+test('agy: an offered shell is a note, not a failure; the baseline accepts it without --accept-agy-labels', async () => {
   const shell = await smoke('shell-tool', ['--tools', 'agy']);
-  assert.equal(shell.code, 1);
-  assert.deepEqual(shell.smoke.agy.labels, ['shell available']);
+  assert.equal(shell.code, 0);
+  assert.equal(shell.smoke.agy.ok, true);
+  assert.deepEqual(shell.smoke.agy.labels, []);
+  assert.deepEqual(shell.smoke.agy.notes, ['shell available']);
   assert.equal(typeof shell.smoke.agy.shellCalls, 'number');
+  const lab = join(root, `lab${++n}`);
+  process.env.DOCS_LAB_FAKE = 'correct';
+  try {
+    assert.equal(await main(['--stage', 'baseline', '--lab', lab, '--smoke', shell.out, '--kit-ref', 'HEAD', '--agent-cmd', FAKE,
+      '--trials', '1', '--tasks', 'C1', '--tools', 'agy']), 0);
+  } finally { delete process.env.DOCS_LAB_FAKE; }
   const none = await smoke('correct', ['--tools', 'agy']);
   assert.deepEqual(none.smoke.agy.labels, []);
 });

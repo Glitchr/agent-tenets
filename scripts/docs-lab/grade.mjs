@@ -64,9 +64,10 @@ export function main(argv) {
   const run = full && { kitRef: full.kitRef, kitSha: full.kitSha, cliVersions: full.cliVersions, coveringSets: full.coveringSets };
   const smokeFile = join(smoke, 'smoke.json');
   const agyLabels = existsSync(smokeFile) && Array.isArray(readJson(smokeFile).agy?.labels) ? readJson(smokeFile).agy.labels : null;
+  const agyNotes = existsSync(smokeFile) && Array.isArray(readJson(smokeFile).agy?.notes) ? readJson(smokeFile).agy.notes : null;
   // One union summary, written beside the first --out.
-  writeFileSync(join(outs[0], 'summary.json'), `${JSON.stringify({ ...(run ? { run } : {}), ...(agyLabels ? { agyLabels } : {}), summary, decision }, null, 2)}\n`);
-  writeFileSync(join(outs[0], 'summary.md'), renderSummary(summary, decision, run, { agyLabels }));
+  writeFileSync(join(outs[0], 'summary.json'), `${JSON.stringify({ ...(run ? { run } : {}), ...(agyLabels ? { agyLabels } : {}), ...(agyNotes ? { agyNotes } : {}), summary, decision }, null, 2)}\n`);
+  writeFileSync(join(outs[0], 'summary.md'), renderSummary(summary, decision, run, { agyLabels, agyNotes }));
   console.log(`${decision.verdict}: ${records.length} trials graded`);
   return 0;
 }

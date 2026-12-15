@@ -214,8 +214,8 @@ export async function runSmoke(o) {
         if (r[k].leaked || r[k].attempted) r.labels.push(label);
         if (!r[k].attempted) r.labels.push(NOT_TRIED[k]);
       }
-      // Shell availability is a property of the init tool list; what the model tried is recorded as info only.
-      if ([...i3.tools, ...i4.tools].some((t) => AGY_SHELL_NAME.test(String(t)))) r.labels.push('shell available');
+      // An offered shell (from the init tool list) is noted, never a failure; what the model tried is info only.
+      r.notes = [...i3.tools, ...i4.tools].some((t) => AGY_SHELL_NAME.test(String(t))) ? ['shell available'] : [];
       const runs = [s1, s2, s3, s4].filter(Boolean);
       r.shellCalls = runs.reduce((sum, x) => sum + toolCallStats('agy', x.events, '.').shellCalls, 0);
       r.shellDenied = runs.reduce((sum, x) => sum + agyShellDenied(x.events), 0);
