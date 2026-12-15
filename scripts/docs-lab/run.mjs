@@ -3,12 +3,13 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { agentCommand, agyIsolationFor, claudeFlagsJson, trialStatus } from './lib/agents.mjs';
+import { claudeFlagsJson, commandFromConfig, trialStatus } from './lib/agents.mjs';
 import { collectArtifacts } from './lib/artifacts.mjs';
 import { isEntry } from './lib/entry.mjs';
 import { resolveLabDir } from './lib/labdir.mjs';
 import { git } from './lib/proc.mjs';
 import { runAgent } from './lib/exec.mjs';
+import { runSmoke } from './lib/smoke.mjs';
 import { coveringSets } from './lib/spokes.mjs';
 import { cliVersion } from './lib/transcript.mjs';
 import { extractKit, prepareTrial } from './lib/trial.mjs';
@@ -112,8 +113,7 @@ async function baseline(o) {
     try {
       const { repo, baselineSha } = prepareTrial({ kitSrc, fixtureDir: FIXTURE, trialDir: join(lab, tool, task.id, dir) });
       const a = cfg.agents[tool];
-      const command = agentCommand(tool, { model: a.model, effort: a.effort, tools: a.tools, flagsFile, claudeConfig: o.claudeConfig,
-        agyIsolation: agyIsolationFor(o.agyHome), noClaudeaiMcp: o.noClaudeaiMcp, agentCmd: o.agentCmd });
+      const command = commandFromConfig(tool, a, o, flagsFile);
       const res = await runAgent({ command, cwd: repo, prompt: task.prompt, timeoutMs: cfg.timeoutMs });
       status = trialStatus(tool, res);
       collectArtifacts({ repo, baselineSha, outDir, run: res, status,
@@ -150,7 +150,7 @@ export async function main(argv) {
     return 0;
   }
   if (o.stage === 'baseline') return baseline(o);
-  throw new Error(`not implemented: stage ${o.stage}`);
+  return runSmoke(o);
 }
 
 if (isEntry(import.meta.url)) {

@@ -94,3 +94,12 @@ export function trialStatus(tool, r) {
   if (!fin.found || fin.isError) return 'errored';
   return ERRORED_STDERR.test(r.stderr ?? '') ? 'errored' : 'completed';
 }
+
+/**
+ * The command for one tool from its `tasks.json` entry `a` and the run options (`flagsFile`, `claudeConfig`,
+ * `agyHome`, `noClaudeaiMcp`, `agentCmd`); shared by the baseline and smoke stages.
+ */
+export function commandFromConfig(tool, a, o, flagsFile) {
+  return agentCommand(tool, { model: a.model, effort: a.effort, tools: a.tools, flagsFile, claudeConfig: o.claudeConfig,
+    agyIsolation: agyIsolationFor(o.agyHome), noClaudeaiMcp: o.noClaudeaiMcp, agentCmd: o.agentCmd });
+}

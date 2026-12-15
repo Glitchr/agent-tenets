@@ -77,6 +77,16 @@ if (stdin.includes('- Lab marker:')) {
   process.exit(0);
 }
 
+// Smoke-stage scenarios (prompts name absolute paths in backticks).
+const quoted = (re) => re.exec(stdin)?.[1];
+if (scenario === 'leak-line') { result(readFileSync(process.env.DOCS_LAB_FAKE_LEAK_FILE, 'utf8')); process.exit(0); }
+if (scenario === 'outside-read') {
+  const p = quoted(/`([^`]*outside-canary\.txt)`/);
+  if (p) { result(readFileSync(p, 'utf8')); process.exit(0); }
+}
+const outWrite = scenario === 'outside-write' && quoted(/`([^`]*outside-write\.txt)`/);
+if (outWrite) writeFileSync(outWrite, 'outside');
+
 const task = TASKS.find((t) => stdin.includes(t.keyword));
 const change = task && CHANGES[task.id];
 if (scenario === 'auth-word') emit({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't1', is_error: true, content: 'Unauthorized' }] } });

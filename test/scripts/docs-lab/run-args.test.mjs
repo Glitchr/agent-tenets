@@ -75,7 +75,3 @@ test('baseline --dry-run prints the 40-row matrix and creates nothing', async ()
   assert.equal(lines[39], 'agy C1 4');
   assert.equal(existsSync(resolve('/nonexistent-docs-lab-x')), false);
 });
-
-test('non-dry stages are not implemented yet', async () => {
-  await assert.rejects(main(['--stage', 'smoke', '--kit-ref', 'HEAD']), /not implemented/);
-});
