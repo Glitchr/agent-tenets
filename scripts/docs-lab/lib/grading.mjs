@@ -134,7 +134,7 @@ export function decide(summary) {
   return { verdict: 'no-nudge', perTool, reasons: [] };
 }
 
-export function renderSummary(summary, decision, run = null, { agyLabels = null } = {}) {
+export function renderSummary(summary, decision, run = null, { agyLabels = null, agyNotes = null } = {}) {
   const lines = ['# Docs lab baseline', ''];
   if (run) {
     lines.push('## Run', '', `- kit: ${run.kitRef} (${run.kitSha})`, `- CLI versions: ${Object.entries(run.cliVersions ?? {}).map(([k, v]) => `${k} ${v}`).join(', ')}`, '- covering spokes:');
@@ -155,6 +155,7 @@ export function renderSummary(summary, decision, run = null, { agyLabels = null 
     if (unknown.length) lines.push(`- ${tool}: unknown tools (unmapped, check the stats): ${unknown.join(', ')}`);
   }
   if (agyLabels) lines.push(`- agy smoke labels: ${agyLabels.length ? agyLabels.join('; ') : 'none'}`);
+  if (agyNotes?.length) lines.push(`- agy smoke notes: ${agyNotes.join('; ')}`);
   lines.push('', `## Verdict: ${decision.verdict}`, '');
   if (decision.reasons?.length) lines.push(`- overall: ${decision.reasons.join('; ')}`);
   for (const [tool, p] of Object.entries(decision.perTool)) lines.push(`- ${tool}: ${p.verdict} (${p.reasons.join('; ')})`);

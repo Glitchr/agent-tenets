@@ -78,9 +78,10 @@ test('grading several --out dirs unions their trials; run.json files that differ
   }
 });
 
-test('summary.md prints the agy smoke labels from the smoke result', () => {
-  smokeDir({ ok: false, labels: ['shell available'] });
+test('summary.md prints the agy smoke labels and notes from the smoke result', () => {
+  smokeDir({ ok: false, labels: ['hub not loaded'], notes: ['shell available'] });
   const { out, smoke } = makeOut();
   main(['--out', out, '--smoke', smoke]);
-  assert.match(readFileSync(join(out, 'summary.md'), 'utf8'), /agy smoke labels: shell available/);
+  assert.match(readFileSync(join(out, 'summary.md'), 'utf8'), /agy smoke labels: hub not loaded/);
+  assert.match(readFileSync(join(out, 'summary.md'), 'utf8'), /agy smoke notes: shell available/);
 });
