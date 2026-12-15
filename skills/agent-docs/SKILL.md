@@ -287,7 +287,7 @@ directory file exists. Never put a directory file under a vendored directory.
 `profile` in `config.json`, then `node .agents/kit/agent-docs.mjs sync`. Going from `full` to `lite`
 is the owner's edit: the guard denies it to an agent, so tell the owner instead of making it.
 Removing a tool from `tools`, or moving `staleness` or `referenceCheck` back to `warn`, is also the
-owner's edit: tell the owner instead of making it. On an upgrade, ask the step 1 "Who commits" question too; on yes, tell the owner to set `"staleness": "strict"` in `config.json` (tightening is allowed; loosening is the owner's).
+owner's edit: tell the owner instead of making it. On a full-profile upgrade, ask the step 1 "Who commits" question too (the lite profile has no staleness check, so strict needs full); on yes, tell the owner to set `"staleness": "strict"` in `config.json` (tightening is allowed; loosening is the owner's).
 
 **Files the kit writes.** `sync` owns these generated parts, so never hand-edit them: `.agents/hooks.json` entries under the
 reserved `agent-docs-*` keys, `.claude/rules/<dir>.md` adapters, the kit's keys in `.claude/settings.json`
