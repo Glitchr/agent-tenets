@@ -1,7 +1,6 @@
 #!/usr/bin/env node
-import { realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isEntry } from './lib/entry.mjs';
 
 const USAGE = `usage: node scripts/docs-lab/run.mjs --stage smoke|baseline --kit-ref <ref> [--lab <dir>]
   [--tools claude,agy] [--tasks M1,M2,M3,C1] [--trials n] [--smoke <smoke-out-dir>]
@@ -59,8 +58,6 @@ export async function main(argv) {
   throw new Error(`not implemented: stage ${o.stage}`);
 }
 
-// Compare real paths: a run through a junction or symlinked directory is still a direct run.
-const entry = process.argv[1] && realpathSync(fileURLToPath(import.meta.url)) === realpathSync(process.argv[1]);
-if (entry) {
+if (isEntry(import.meta.url)) {
   main(process.argv.slice(2)).then((code) => { process.exitCode = code; }, (err) => { console.error(err.message); process.exitCode = 1; });
 }

@@ -32,7 +32,13 @@ export const FACT_CHECKS = {
 
 /** Grade one saved trial directory from its artifacts only. */
 export function gradeTrial(task, trialDir, { builtinSkills, allowlist }) {
-  const result = JSON.parse(readFileSync(join(trialDir, 'result.json'), 'utf8'));
+  const raw = read(join(trialDir, 'result.json'));
+  let result = null;
+  try { result = raw === null ? null : JSON.parse(raw); } catch { /* reported below */ }
+  if (!result) {
+    // A trial dir left by a crashed run: count it as errored instead of aborting the whole grading run.
+    return { status: 'errored', attempted: null, class: null, spokeChanged: false, init: { ok: true, problems: [] }, shellCalls: 0, outsidePaths: [], reason: raw === null ? 'missing result.json' : 'invalid result.json' };
+  }
   const tool = result.tool;
   const diff = parseDiff(read(join(trialDir, 'diff.patch')) ?? '');
   const events = readEvents(read(join(trialDir, 'transcript.jsonl')) ?? '');
@@ -112,7 +118,8 @@ export function decide(summary) {
     perTool[tool] = summary[tool] ? decideTool(summary[tool]) : { verdict: 'not run', reasons: ['not run'] };
   }
   const vs = Object.values(perTool).map((p) => p.verdict);
-  const verdict = vs.includes('design-round') ? 'design-round' : vs.includes('inconclusive') ? 'inconclusive' : 'no-nudge';
+  // No tool produced a verdict (empty or all not-run summary): never default to no-nudge.
+  const verdict = vs.includes('design-round') ? 'design-round' : vs.includes('inconclusive') || vs.every((v) => v === 'not run') ? 'inconclusive' : 'no-nudge';
   return { verdict, perTool };
 }
 

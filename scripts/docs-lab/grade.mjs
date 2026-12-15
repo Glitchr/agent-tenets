@@ -1,6 +1,7 @@
-import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isEntry } from './lib/entry.mjs';
 import { decide, gradeRun, renderSummary, summarize } from './lib/grading.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -29,8 +30,6 @@ export function main(argv) {
   return 0;
 }
 
-// Compare real paths: a run through a junction or symlinked directory is still a direct run.
-const entry = process.argv[1] && realpathSync(fileURLToPath(import.meta.url)) === realpathSync(process.argv[1]);
-if (entry) {
+if (isEntry(import.meta.url)) {
   try { process.exitCode = main(process.argv.slice(2)); } catch (err) { console.error(err.message); process.exitCode = 1; }
 }
