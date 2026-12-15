@@ -150,3 +150,9 @@ test('renderSummary adds a Run section when run metadata is given', () => {
   assert.match(md, /## Run[\s\S]*abc123[\s\S]*claude 1\.2\.3[\s\S]*M1: docs\/architecture\/orders\.md/);
   assert.doesNotMatch(renderSummary(summary, decide(summary)), /## Run/);
 });
+
+test('renderSummary lists the unknown agy tools per tool', () => {
+  const summary = { agy: { M1: row({ unknownTools: ['brand_new_tool'] }), M2: row(), M3: row(), C1: row() } };
+  const md = renderSummary(summary, decide(summary));
+  assert.match(md, /agy: unknown tools .*brand_new_tool/);
+});

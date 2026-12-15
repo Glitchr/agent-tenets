@@ -26,7 +26,7 @@ test('agentCommand claude: exact args and env, never --bare', () => {
 test('agentCommand agy: sandbox, accept-edits, optional model, isolation args and env; -p is last, the prompt goes in argv', () => {
   const c = agentCommand('agy', { model: null });
   assert.equal(c.file, 'agy');
-  assert.deepEqual(c.args, ['--mode', 'accept-edits', '--sandbox', '--output-format', 'stream-json', '-p']);
+  assert.deepEqual(c.args, ['--mode', 'accept-edits', '--sandbox', '--output-format', 'stream-json', '--settings', '{"allowNonWorkspaceAccess":false}', '-p']);
   assert.equal(c.promptVia, 'arg');
   assert.deepEqual(c.env, {});
   const d = agentCommand('agy', { model: 'g-1', agyIsolation: { args: ['--x', 'y'], env: { HOME_X: '/h' } } });

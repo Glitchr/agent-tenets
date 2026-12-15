@@ -10,6 +10,9 @@ export function claudeFlagsJson() {
   return JSON.stringify({ permissions: { blockReadsOutsideWorkingDirectories: true, blockWritesOutsideWorkingDirectories: true } });
 }
 
+// `--sandbox` restricts terminal commands only; this setting is what denies reads outside the working dir.
+const AGY_SETTINGS = JSON.stringify({ allowNonWorkspaceAccess: false });
+
 /**
  * The env/args that keep agy off the owner's personal rules (`~/.gemini/GEMINI.md` is loaded from the
  * home dir): point USERPROFILE and HOME at `agyHome`. Provisional: the redirect isolates config, but
@@ -40,7 +43,7 @@ export function agentCommand(tool, { model, effort, tools = CLAUDE_TOOLS, flagsF
   } else if (tool === 'agy') {
     file = 'agy';
     promptVia = 'arg';
-    args = ['--mode', 'accept-edits', '--sandbox', '--output-format', 'stream-json'];
+    args = ['--mode', 'accept-edits', '--sandbox', '--output-format', 'stream-json', '--settings', AGY_SETTINGS];
     if (model) args.push('--model', model);
     args.push(...(agyIsolation?.args ?? []), '-p');
     env = { ...(agyIsolation?.env ?? {}) };
