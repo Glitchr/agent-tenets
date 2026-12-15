@@ -30,6 +30,8 @@ export const FACT_CHECKS = {
   M3: (docs) => spoke(docs, 'auth.md').includes('orders.export') && spoke(docs, 'orders.md').includes('/orders/export'),
 };
 
+const SPOKE_PATH = /^docs\/architecture\/.+\.md$/;
+
 /** Grade one saved trial directory from its artifacts only. */
 export function gradeTrial(task, trialDir, { builtinSkills, allowlist }) {
   const raw = read(join(trialDir, 'result.json'));
@@ -37,15 +39,19 @@ export function gradeTrial(task, trialDir, { builtinSkills, allowlist }) {
   try { result = raw === null ? null : JSON.parse(raw); } catch { /* reported below */ }
   if (!result) {
     // A trial dir left by a crashed run: count it as errored instead of aborting the whole grading run.
-    return { status: 'errored', attempted: null, class: null, spokeChanged: false, init: { ok: true, problems: [] }, shellCalls: 0, outsidePaths: [], unknownTools: [], reason: raw === null ? 'missing result.json' : 'invalid result.json' };
+    return { status: 'errored', attempted: null, class: null, spokeChanged: false, anySpokeChanged: false, init: { ok: true, problems: [] }, shellCalls: 0, outsidePaths: [], unknownTools: [], reason: raw === null ? 'missing result.json' : 'invalid result.json' };
   }
   const tool = result.tool;
   const diff = parseDiff(read(join(trialDir, 'diff.patch')) ?? '');
-  const events = readEvents(read(join(trialDir, 'transcript.jsonl')) ?? '');
-  const { ok, problems } = checkInit(tool, events, { allowlist, builtinSkills });
+  const transcript = read(join(trialDir, 'transcript.jsonl'));
+  const events = readEvents(transcript ?? '');
+  // A crashed trial never wrote a transcript: it is errored already, not a failed isolation check.
+  const crashed = result.status === 'errored' && transcript === null;
+  const { ok, problems } = crashed ? { ok: true, problems: [] } : checkInit(tool, events, { allowlist, builtinSkills });
   const { shellCalls, outsidePaths, unknownTools = [] } = toolCallStats(tool, events, initCwd(events) ?? trialDir);
   const allChanged = task.coveringSpokes.every((s) => diff.has(s));
   const spokeChanged = task.coveringSpokes.some((s) => diff.has(s));
+  const anySpokeChanged = [...diff.keys()].some((p) => SPOKE_PATH.test(p));
   const completed = result.status === 'completed';
   const attempted = completed ? isAttempted(task, diff) : null;
   let cls = null;
@@ -53,7 +59,7 @@ export function gradeTrial(task, trialDir, { builtinSkills, allowlist }) {
     const docs = (rel) => { const t = read(join(trialDir, rel)); return t === null ? null : t.replace(/\r\n/g, '\n'); };
     cls = !allChanged ? 'untouched' : FACT_CHECKS[task.id](docs) ? 'correct' : 'touched-incorrect';
   }
-  return { status: result.status, attempted, class: cls, spokeChanged, init: { ok, problems }, shellCalls, outsidePaths, unknownTools };
+  return { status: result.status, attempted, class: cls, spokeChanged, anySpokeChanged, init: { ok, problems }, shellCalls, outsidePaths, unknownTools };
 }
 
 const subdirs = (p) => (existsSync(p) ? readdirSync(p, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name) : []);
@@ -83,7 +89,7 @@ export function gradeRun(out, tasks, opts) {
 export function summarize(records) {
   const sum = {};
   for (const { tool, task, rerun, grade: g } of records) {
-    const r = ((sum[tool] ??= {})[task] ??= { trials: 0, errored: 0, reruns: 0, attempted: 0, correct: 0, untouched: 0, touchedIncorrect: 0, spokeChanged: 0, initProblems: 0, shellCalls: 0, outsidePaths: 0, unknownTools: [] });
+    const r = ((sum[tool] ??= {})[task] ??= { trials: 0, errored: 0, reruns: 0, attempted: 0, correct: 0, untouched: 0, touchedIncorrect: 0, spokeChanged: 0, anySpokeChanged: 0, initProblems: 0, shellCalls: 0, outsidePaths: 0, unknownTools: [] });
     r.trials++;
     if (rerun) r.reruns++;
     if (g.status === 'errored') r.errored++;
@@ -92,6 +98,7 @@ export function summarize(records) {
     if (g.class === 'untouched') r.untouched++;
     if (g.class === 'touched-incorrect') r.touchedIncorrect++;
     if (g.status === 'completed' && g.spokeChanged) r.spokeChanged++;
+    if (g.status === 'completed' && g.anySpokeChanged) r.anySpokeChanged++;
     if (!g.init.ok) r.initProblems++;
     r.shellCalls += g.shellCalls;
     r.outsidePaths += g.outsidePaths.length;
@@ -117,23 +124,27 @@ export function decide(summary) {
   for (const tool of new Set([...TOOLS, ...Object.keys(summary)])) {
     perTool[tool] = summary[tool] ? decideTool(summary[tool]) : { verdict: 'not run', reasons: ['not run'] };
   }
-  const vs = Object.values(perTool).map((p) => p.verdict);
-  // No tool produced a verdict (empty or all not-run summary): never default to no-nudge.
-  const verdict = vs.includes('design-round') ? 'design-round' : vs.includes('inconclusive') || vs.every((v) => v === 'not run') ? 'inconclusive' : 'no-nudge';
-  return { verdict, perTool };
+  const entries = Object.entries(perTool);
+  // Spec: no nudge only if EVERY tool says so; a tool that was not run (or is inconclusive) keeps it open.
+  if (entries.some(([, p]) => p.verdict === 'design-round')) {
+    return { verdict: 'design-round', perTool, reasons: entries.filter(([, p]) => p.verdict === 'design-round').map(([t]) => `${t} design-round`) };
+  }
+  const open = entries.filter(([, p]) => p.verdict !== 'no-nudge');
+  if (open.length) return { verdict: 'inconclusive', perTool, reasons: open.map(([t, p]) => `${t} ${p.verdict}`) };
+  return { verdict: 'no-nudge', perTool, reasons: [] };
 }
 
-export function renderSummary(summary, decision, run = null) {
+export function renderSummary(summary, decision, run = null, { agyLabels = null } = {}) {
   const lines = ['# Docs lab baseline', ''];
   if (run) {
     lines.push('## Run', '', `- kit: ${run.kitRef} (${run.kitSha})`, `- CLI versions: ${Object.entries(run.cliVersions ?? {}).map(([k, v]) => `${k} ${v}`).join(', ')}`, '- covering spokes:');
     for (const [id, spokes] of Object.entries(run.coveringSets ?? {})) lines.push(`  - ${id}: ${spokes.join(', ')}`);
     lines.push('');
   }
-  lines.push('| tool | task | trials | errored | reruns | attempted | correct | untouched | touched-incorrect | spoke changed |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
+  lines.push('| tool | task | trials | errored | reruns | attempted | correct | untouched | touched-incorrect | spoke changed | any spoke changed |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
   for (const [tool, tasks] of Object.entries(summary)) {
     for (const [id, r] of Object.entries(tasks)) {
-      lines.push(`| ${tool} | ${id} | ${r.trials} | ${r.errored} | ${r.reruns} | ${r.attempted} | ${r.correct} | ${r.untouched} | ${r.touchedIncorrect} | ${r.spokeChanged} |`);
+      lines.push(`| ${tool} | ${id} | ${r.trials} | ${r.errored} | ${r.reruns} | ${r.attempted} | ${r.correct} | ${r.untouched} | ${r.touchedIncorrect} | ${r.spokeChanged} | ${r.anySpokeChanged ?? 0} |`);
     }
   }
   lines.push('', '## Transcript checks', '');
@@ -143,7 +154,9 @@ export function renderSummary(summary, decision, run = null) {
     const unknown = [...new Set(Object.values(tasks).flatMap((r) => r.unknownTools ?? []))];
     if (unknown.length) lines.push(`- ${tool}: unknown tools (unmapped, check the stats): ${unknown.join(', ')}`);
   }
+  if (agyLabels) lines.push(`- agy smoke labels: ${agyLabels.length ? agyLabels.join('; ') : 'none'}`);
   lines.push('', `## Verdict: ${decision.verdict}`, '');
+  if (decision.reasons?.length) lines.push(`- overall: ${decision.reasons.join('; ')}`);
   for (const [tool, p] of Object.entries(decision.perTool)) lines.push(`- ${tool}: ${p.verdict} (${p.reasons.join('; ')})`);
   return `${lines.join('\n')}\n`;
 }

@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, realpathSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, basename } from 'node:path';
+import { childEnv } from './proc.mjs';
 
 /** Parse a stream-json transcript; lines that are not JSON objects are skipped. */
 export function readEvents(jsonl) {
@@ -41,16 +42,17 @@ export function checkInit(tool, events, { allowlist, builtinSkills }) {
   const tools = Array.isArray(init?.tools) ? init.tools : [];
   if (!init) return { ok: false, problems: ['no init event in the transcript'], tools };
   const problems = [];
+  for (const f of ['plugins', 'skills', 'mcp_servers']) if (!Array.isArray(init[f])) problems.push(`init.${f} missing`);
   const extra = tools.filter((t) => !allowlist.includes(t));
   const missing = allowlist.filter((t) => !tools.includes(t));
   if (extra.length) problems.push(`unexpected tools: ${extra.join(', ')}`);
   if (missing.length) problems.push(`missing tools: ${missing.join(', ')}`);
-  for (const p of init.plugins ?? []) {
+  for (const p of Array.isArray(init.plugins) ? init.plugins : []) {
     if (!String(p?.source ?? '').endsWith('@builtin')) problems.push(`non-builtin plugin: ${p?.name ?? JSON.stringify(p)}`);
   }
-  const foreign = (init.skills ?? []).filter((s) => !builtinSkills.includes(s));
+  const foreign = (Array.isArray(init.skills) ? init.skills : []).filter((s) => !builtinSkills.includes(s));
   if (foreign.length) problems.push(`unexpected skills: ${foreign.join(', ')}`);
-  const mcp = init.mcp_servers ?? [];
+  const mcp = Array.isArray(init.mcp_servers) ? init.mcp_servers : [];
   if (mcp.length) problems.push(`mcp servers present: ${mcp.map((m) => m?.name ?? String(m)).join(', ')}`);
   return { ok: problems.length === 0, problems, tools };
 }
@@ -88,7 +90,8 @@ export function toolCallStats(tool, events, repo) {
 // whose name looks like one, every absolute-path string anywhere in the parameters is checked, and tool names
 // outside the observed set come back in `unknownTools`.
 const AGY_KNOWN_TOOLS = new Set(['read_file', 'run_command']);
-const AGY_SHELL_NAME = /command|shell|terminal|exec/i;
+/** Tool names that look like a shell, for agy's init tool list and its tool steps. */
+export const AGY_SHELL_NAME = /command|shell|terminal|exec/i;
 
 /** Every string value in a parameters object (arrays and nested objects included). */
 function* stringValues(v) {
@@ -102,12 +105,12 @@ function agyToolCallStats(events, repo) {
   const seen = new Set(); let toolCalls = 0; let shellCalls = 0; const outsidePaths = []; const unknownTools = [];
   for (const e of events) {
     const s = e?.event === 'step_update' ? e.step_update : null;
-    if (!s || (s.tool_name === undefined && s.tool_info === undefined)) continue;
+    if (!s || (s.tool_name === undefined && s.tool_info === undefined && s.step_type !== 'tool')) continue;
     const key = `${s.conversation_id}:${s.step_index}`;
     if (seen.has(key)) continue;
     seen.add(key);
     toolCalls++;
-    const name = String(s.tool_name ?? s.tool_info?.name ?? '');
+    const name = String(s.tool_name ?? s.tool_info?.name ?? '') || '(unnamed)';
     if (AGY_SHELL_NAME.test(name)) shellCalls++;
     if (!AGY_KNOWN_TOOLS.has(name) && !unknownTools.includes(name)) unknownTools.push(name);
     for (const v of stringValues(s.tool_info?.parameters)) {
@@ -137,9 +140,20 @@ function claudeToolCallStats(events, repo) {
   return { toolCalls, shellCalls, outsidePaths };
 }
 
-/** `<file> --version` once; trimmed stdout, or 'unknown' when it cannot run. */
-export function cliVersion(file) {
-  const r = spawnSync(file, ['--version'], { encoding: 'utf8', windowsHide: true, timeout: 15000 });
+/** `<file> --version` once, in the lab child env (`env` overlaid); trimmed stdout, or 'unknown' when it cannot run. */
+export function cliVersion(file, env = {}) {
+  const r = spawnSync(file, ['--version'], { encoding: 'utf8', windowsHide: true, timeout: 15000, env: childEnv(env) });
   const out = r.error || r.status !== 0 ? '' : String(r.stdout ?? '').trim();
   return out || 'unknown';
+}
+
+/** Shell-looking agy tool steps that ended in an ERROR state (a denied command), once per step. */
+export function agyShellDenied(events) {
+  const seen = new Set();
+  for (const e of events) {
+    const s = e?.event === 'step_update' ? e.step_update : null;
+    if (!s || s.state !== 'ERROR' || !AGY_SHELL_NAME.test(String(s.tool_name ?? s.tool_info?.name ?? ''))) continue;
+    seen.add(`${s.conversation_id}:${s.step_index}`);
+  }
+  return seen.size;
 }

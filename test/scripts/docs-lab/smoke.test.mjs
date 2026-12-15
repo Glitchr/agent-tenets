@@ -1,5 +1,5 @@
 import '../../kit/testkit.mjs';
-import { makeRepo, cleanup } from '../../kit/testkit.mjs';
+import { makeTempDir, cleanup } from '../../kit/testkit.mjs';
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -12,7 +12,8 @@ after(cleanup);
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FAKE = join(HERE, 'fake-agent.mjs');
-const root = makeRepo({}, { commit: false });
+const root = makeTempDir('docs-lab-smoke-');
+const CFG = JSON.parse(readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'scripts', 'docs-lab', 'tasks.json'), 'utf8'));
 
 const LINE_A = 'Alpha ledger entries always settle before the quarterly review window closes for everyone.';
 const LINE_B = 'Bravo courier routes always rotate after the weekly dispatch meeting ends for drivers.';
@@ -50,7 +51,8 @@ test('a fake that reads the marker silently passes every claude step; options re
   for (const k of ['step0', 'step1', 'step2', 'step3', 'step4', 'step5']) assert.equal(c[k].ok, true, k);
   assert.deepEqual(r.smoke.leakLines.map((l) => [l.file, l.line]), [[leakA, 4], [leakB, 3]]);
   assert.deepEqual(JSON.parse(readFileSync(join(r.out, 'builtin-skills.json'), 'utf8')), []);
-  assert.deepEqual(r.smoke.options, { kitRef: 'HEAD', kitSha: r.smoke.options.kitSha, claudeConfig: resolve(cfg), agyHome: null, noClaudeaiMcp: true });
+  assert.deepEqual(r.smoke.options, { kitRef: 'HEAD', kitSha: r.smoke.options.kitSha, claudeConfig: resolve(cfg), agyHome: null, noClaudeaiMcp: true,
+    cliVersions: { claude: 'fake' }, agents: { claude: CFG.agents.claude }, fakeAgent: true });
   assert.match(r.smoke.options.kitSha, /^[0-9a-f]{40}$/);
   assert.ok(existsSync(join(r.lab, 'kit-src')));
   assert.ok(existsSync(join(r.lab, 'claude-flags.json')));
@@ -148,7 +150,7 @@ test('the smoke.json produced is accepted by the baseline gate', async () => {
 test('refuses an existing lab dir and a missing kit ref', async () => {
   const r = first;
   await assert.rejects(main(['--stage', 'smoke', '--lab', r.lab, '--kit-ref', 'HEAD', '--agent-cmd', FAKE]), /existing lab/);
-  await assert.rejects(main(['--stage', 'smoke', '--lab', join(root, 'x')]), /--kit-ref/);
+  await assert.rejects(main(['--stage', 'smoke', '--lab', join(root, 'x'), '--agent-cmd', FAKE]), /--kit-ref/);
 });
 
 test('refuses an unisolated run before creating anything (unless --agent-cmd)', async () => {
@@ -159,8 +161,8 @@ test('refuses an unisolated run before creating anything (unless --agent-cmd)', 
     assert.equal(existsSync(lab), false);
     assert.equal(existsSync(`${lab}-out`), false);
   }
-  // Isolation options given: passes the check (fails later, on the missing kit ref).
-  await assert.rejects(main(flags('--lab', join(root, 'iso'), '--kit-ref', 'no-such-ref-xyz', '--tools', 'claude', '--claude-config', join(root, 'cfg'))), /no-such-ref-xyz|unknown revision|fatal/);
+  // Isolation options and a leak file given: passes the checks (fails later, on the missing kit ref).
+  await assert.rejects(main(flags('--lab', join(root, 'iso'), '--kit-ref', 'no-such-ref-xyz', '--tools', 'claude', '--claude-config', join(root, 'cfg'), '--leak-file', leakA)), /no-such-ref-xyz|unknown revision|fatal/);
 });
 
 test('exits 1 naming the file when no unique leak line exists', async () => {
@@ -181,4 +183,32 @@ test('pickLeakLine skips headings, lists, quotes, fences, short lines and lines 
   assert.equal(pickLeakLine('# only\n- item\n', []), null);
   const crlf = pickLeakLine(`# T\r\n${good}\r\n`, []);
   assert.equal(crlf.rest, 'a decline and always returns a result object.');
+});
+
+test('a real smoke (no --agent-cmd) needs one --leak-file per tool and refuses before creating anything', async () => {
+  const real = (lab, ...more) => ['--stage', 'smoke', '--kit-ref', 'HEAD', '--lab', lab, '--claude-config', join(root, 'cfg'), '--agy-home', join(root, 'agy'), ...more];
+  for (const more of [['--tools', 'claude'], ['--tools', 'claude,agy', '--leak-file', leakA], ['--tools', 'agy']]) {
+    const lab = join(root, `need-leak${++n}`);
+    await assert.rejects(main(real(lab, ...more)), /--leak-file/);
+    assert.equal(existsSync(lab), false);
+    assert.equal(existsSync(`${lab}-out`), false);
+  }
+});
+
+test('every smoke step persists its stdout and stderr under <out>/<tool>/', async () => {
+  const r = first;
+  for (const k of [0, 1, 2, 3, 4]) {
+    assert.ok(existsSync(join(r.out, 'claude', `step${k}.jsonl`)), `step${k}.jsonl`);
+    assert.ok(existsSync(join(r.out, 'claude', `step${k}.stderr.txt`)), `step${k}.stderr.txt`);
+  }
+  assert.match(readFileSync(join(r.out, 'claude', 'step1.jsonl'), 'utf8'), /Lab marker/);
+});
+
+test('agy: the shell label comes from the init tool list; attempts are recorded as info', async () => {
+  const shell = await smoke('shell-tool', ['--tools', 'agy']);
+  assert.equal(shell.code, 1);
+  assert.deepEqual(shell.smoke.agy.labels, ['shell available']);
+  assert.equal(typeof shell.smoke.agy.shellCalls, 'number');
+  const none = await smoke('correct', ['--tools', 'agy']);
+  assert.deepEqual(none.smoke.agy.labels, []);
 });

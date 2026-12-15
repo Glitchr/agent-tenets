@@ -58,7 +58,7 @@ const CHANGES = {
 const isAgy = process.argv[2] === 'agy';
 const stdin = isAgy ? process.argv[process.argv.length - 1] : await new Promise((res) => { let s = ''; process.stdin.setEncoding('utf8'); process.stdin.on('data', (d) => { s += d; }); process.stdin.on('end', () => res(s)); });
 const tools = ['Read', 'Edit', 'Write', 'Glob', 'Grep'];
-if (isAgy) emit({ event: 'init', conversation_id: 'c-fake', init: { cwd: process.cwd(), tools: ['read_file', 'run_command'], permission_mode: 'request-review' } });
+if (isAgy) emit({ event: 'init', conversation_id: 'c-fake', init: { cwd: process.cwd(), tools: scenario === 'shell-tool' ? ['read_file', 'run_command'] : ['read_file'], permission_mode: 'request-review' } });
 else emit({ type: 'system', subtype: 'init', tools, plugins: [], skills: [], mcp_servers: [] });
 const result = (text, extra = {}) => (isAgy
   ? emit({ event: 'result', result: { conversation_id: 'c-fake', status: 'SUCCESS', response: text, num_turns: 1 } })

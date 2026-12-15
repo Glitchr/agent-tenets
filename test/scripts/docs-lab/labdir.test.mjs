@@ -1,7 +1,7 @@
-import '../../kit/testkit.mjs';
+import { makeTempDir } from '../../kit/testkit.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { resolveLabDir } from '../../../scripts/docs-lab/lib/labdir.mjs';
@@ -27,4 +27,31 @@ test('a temp-claude path is refused, whatever the separators and case', () => {
   assert.throws(() => resolveLabDir('C:/Users/x/AppData/Local/Temp/claude/lab', '/r'), /refusing.*temp/);
   assert.throws(() => resolveLabDir('C:\\Users\\x\\AppData\\Local\\TEMP\\Claude\\lab', '/r'), /refusing.*temp/);
   assert.throws(() => resolveLabDir('/tmp/claude/lab', '/r'), /refusing.*temp/);
+});
+
+test('an existing <lab>-out directory is refused', () => {
+  const base = makeTempDir('docs-lab-out-');
+  const lab = join(base, 'lab');
+  mkdirSync(`${lab}-out`);
+  assert.throws(() => resolveLabDir(lab, base), /refusing existing output/);
+});
+
+test('a lab path under a directory holding AGENTS.md, CLAUDE.md, GEMINI.md or .git is refused, naming the file', () => {
+  for (const name of ['AGENTS.md', 'CLAUDE.md', 'GEMINI.md', '.git']) {
+    const base = makeTempDir('docs-lab-anc-');
+    const parent = join(base, 'a', 'b');
+    mkdirSync(parent, { recursive: true });
+    if (name === '.git') mkdirSync(join(base, name)); else writeFileSync(join(base, name), 'x');
+    assert.throws(() => resolveLabDir(join(parent, 'lab'), base), (e) => e.message.includes(name) && /refusing/.test(e.message), name);
+  }
+  const clean = makeTempDir('docs-lab-clean-');
+  assert.equal(resolveLabDir(join(clean, 'x', 'lab'), clean).lab, resolve(clean, 'x', 'lab'));
+});
+
+test('the default lab location inside a repo checkout is refused', () => {
+  const repo = makeTempDir('docs-lab-repo-');
+  mkdirSync(join(repo, '.git'));
+  const nested = join(repo, '.worktrees', 'wt');
+  mkdirSync(nested, { recursive: true });
+  assert.throws(() => resolveLabDir(undefined, nested), /refusing.*\.git/);
 });

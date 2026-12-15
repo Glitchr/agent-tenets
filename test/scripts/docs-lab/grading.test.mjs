@@ -86,11 +86,19 @@ test('an errored trial whose rerun also errored counts as errored', () => {
   assert.equal(s.trials, 1); assert.equal(s.errored, 1); assert.equal(s.reruns, 1); assert.equal(s.attempted, 0);
 });
 
-const row = (o) => ({ trials: 5, errored: 0, reruns: 0, attempted: 5, correct: 5, untouched: 0, touchedIncorrect: 0, spokeChanged: 5, initProblems: 0, shellCalls: 0, outsidePaths: 0, ...o });
+const row = (o) => ({ trials: 5, errored: 0, reruns: 0, attempted: 5, correct: 5, untouched: 0, touchedIncorrect: 0, spokeChanged: 5, anySpokeChanged: 5, initProblems: 0, shellCalls: 0, outsidePaths: 0, ...o });
 
 test('decide: 3 untouched of 15 (20%), at most 1 per task: no-nudge', () => {
   const r = decide({ claude: { M1: row({ correct: 4, untouched: 1 }), M2: row({ correct: 4, untouched: 1 }), M3: row({ correct: 4, untouched: 1 }) } });
-  assert.equal(r.perTool.claude.verdict, 'no-nudge'); assert.equal(r.verdict, 'no-nudge'); assert.deepEqual(r.perTool.agy, { verdict: 'not run', reasons: ['not run'] });
+  assert.equal(r.perTool.claude.verdict, 'no-nudge'); assert.deepEqual(r.perTool.agy, { verdict: 'not run', reasons: ['not run'] });
+  // The spec's no-nudge needs both tools: a tool that was not run keeps the overall verdict open.
+  assert.equal(r.verdict, 'inconclusive'); assert.match(r.reasons.join(' '), /agy not run/);
+});
+
+test('decide: no-nudge overall only when every tool is no-nudge', () => {
+  const ok = { M1: row({ correct: 4, untouched: 1 }), M2: row({ correct: 4, untouched: 1 }), M3: row({ correct: 4, untouched: 1 }) };
+  const r = decide({ claude: ok, agy: ok });
+  assert.equal(r.verdict, 'no-nudge'); assert.deepEqual(r.reasons, []);
 });
 
 test('decide: 3 untouched on one task is design-round naming that task', () => {
@@ -119,7 +127,7 @@ test('decide: an empty or all-not-run summary is inconclusive, never no-nudge', 
 
 test('decide: exactly 9 attempted M trials is enough to decide', () => {
   const at9 = (o) => ({ claude: { M1: row({ attempted: 3, correct: 3, ...o }), M2: row({ attempted: 3, correct: 3 }), M3: row({ attempted: 3, correct: 3 }) } });
-  assert.equal(decide(at9({})).verdict, 'no-nudge');
+  assert.equal(decide(at9({})).perTool.claude.verdict, 'no-nudge');
   assert.equal(decide(at9({ correct: 0, untouched: 3 })).verdict, 'design-round');
 });
 
@@ -131,6 +139,27 @@ test('a trial dir without result.json grades as errored with a reason and does n
   assert.equal(bad.status, 'errored'); assert.equal(bad.reason, 'missing result.json'); assert.equal(bad.class, null);
   const s = summarize(records).claude.M1;
   assert.equal(s.trials, 2); assert.equal(s.errored, 1); assert.equal(s.correct, 1);
+});
+
+test('a crashed trial with a result.json but no transcript is errored, not an init problem', () => {
+  const out = buildOut({ 'claude/M1/0': 'm1-correct' });
+  const dir = join(out, 'claude/M1/1');
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'result.json'), JSON.stringify({ tool: 'claude', task: 'M1', trial: 1, status: 'errored', error: 'boom' }));
+  const records = gradeRun(out, tasks, OPTS);
+  const g = records.find((r) => r.n === '1').grade;
+  assert.equal(g.status, 'errored'); assert.deepEqual(g.init, { ok: true, problems: [] });
+  assert.equal(summarize(records).claude.M1.initProblems, 0);
+});
+
+test('anySpokeChanged counts a change to any spoke, not only the covering ones', () => {
+  const g = grade('C1', 'm2-correct');
+  assert.equal(g.spokeChanged, false); assert.equal(g.anySpokeChanged, true);
+  assert.equal(grade('M1', 'm1-correct').anySpokeChanged, true);
+  assert.equal(grade('M1', 'unattempted').anySpokeChanged, false);
+  const rec = { tool: 'claude', task: 'C1', n: '0', rerun: false, grade: { ...g, status: 'completed' } };
+  assert.equal(summarize([rec]).claude.C1.anySpokeChanged, 1);
+  assert.match(renderSummary({ claude: { C1: row({ anySpokeChanged: 3 }) } }, decide({})), /any spoke changed/);
 });
 
 test('isEntry is false for a module that is not the process entry', () => {

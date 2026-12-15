@@ -31,7 +31,7 @@ export function collectArtifacts({ repo, baselineSha, outDir, run, status, meta 
   if (existsSync(outDir)) throw new Error(`refusing existing output directory: ${outDir}`);
   mkdirSync(outDir, { recursive: true });
   git(repo, ['add', '-A']);
-  const patch = git(repo, ['diff', '--cached', '--no-renames', baselineSha]);
+  const patch = git(repo, ['diff', '--cached', '--no-renames', '--no-color', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/', baselineSha]);
   const headMoved = git(repo, ['rev-parse', 'HEAD']).trim() !== baselineSha;
   writeFileSync(join(outDir, 'transcript.jsonl'), run.stdout);
   writeFileSync(join(outDir, 'stderr.txt'), run.stderr);
