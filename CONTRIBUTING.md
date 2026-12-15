@@ -12,6 +12,8 @@ npm test
 Node 22 or newer; CI runs 22 and 24 on Ubuntu and Windows. Husky runs `npm test` and the kit's docs
 check on commit, and commitlint on the message. A full run takes about 100 seconds on Windows.
 
+`npm test` leaves out the docs lab (`scripts/docs-lab/`, a dev-only experiment harness); `npm run test:lab` runs its suite, and pre-commit runs it when a commit touches the lab. CI and Release run `npm test` only.
+
 Tests run with the Node test runner. Use quoted globs (`node --test "test/**/*.test.mjs"`), never a
 bare directory. One file: `node --test test/kit/lib/bypass.test.mjs`.
 
