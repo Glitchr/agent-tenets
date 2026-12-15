@@ -5,7 +5,8 @@ performs and reports after installing that version, or `none`.
 
 ## 2.5.0
 
-none
+1. Tell the owner a `Docs-Reviewed:` trailer now needs a reason after the spoke path (`Docs-Reviewed: <spoke path> <reason>`; whitespace, `:` or `,` separates them). A bare trailer no longer clears a spoke, and `stale` says so. In a repo with `"staleness": "strict"`, a push (and, with `"ci": "github"`, a pull request) whose only clearance is a bare trailer now fails. The fix without rewriting history: `git commit --allow-empty --trailer "Docs-Reviewed: <spoke path> <reason>"`.
+2. Ask whether anyone besides the owner commits in this repo. If so, tell the owner to set `"staleness": "strict"` in `.agents/kit/config.json` (a new install takes `--staleness strict`).
 
 ## 2.4.2
 

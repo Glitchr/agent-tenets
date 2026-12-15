@@ -12,7 +12,7 @@ import {
   isShallow, upstreamRange, rangeFiles, rangeTrailers, stagedTexts,
 } from './lib/git.mjs';
 import { frontmatter } from './lib/text.mjs';
-import { staleSpokes } from './lib/stale.mjs';
+import { staleSpokes, reviewedSpokes } from './lib/stale.mjs';
 import { removedByCommit, removedInRange, hasRulesChanged } from './lib/commitmsg.mjs';
 import { ConfigError } from './lib/errors.mjs';
 import { versionNotice } from './lib/versionnotice.mjs';
@@ -145,11 +145,14 @@ function stale(root, config, opts, io) {
     const covers = frontmatter(readText(root, rel) ?? '').data?.covers;
     if (Array.isArray(covers) && covers.length) spokes.push({ path: rel, covers });
   }
-  const found = staleSpokes({
-    changed: rangeFiles(root, range), spokes, reviewed: rangeTrailers(root, range, 'Docs-Reviewed'),
-  });
+  const { cleared, noReason } = reviewedSpokes(
+    rangeTrailers(root, range, 'Docs-Reviewed'), spokes.map((s) => s.path),
+  );
+  const found = staleSpokes({ changed: rangeFiles(root, range), spokes, reviewed: cleared });
   for (const rel of found) {
-    io.out(`stale: ${rel} covers code that changed in ${range}; update it or add a \`Docs-Reviewed: ${rel}\` trailer`);
+    io.out(noReason.includes(rel)
+      ? `stale: ${rel} covers code that changed in ${range}; its Docs-Reviewed trailer needs a reason: \`Docs-Reviewed: ${rel} <reason>\``
+      : `stale: ${rel} covers code that changed in ${range}; update it or add a \`Docs-Reviewed: ${rel} <reason>\` trailer`);
   }
   return found.length && (opts.strict || config.staleness === 'strict') ? 1 : 0;
 }
