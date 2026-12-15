@@ -5,8 +5,8 @@ performs and reports after installing that version, or `none`.
 
 ## 2.5.0
 
-1. Tell the owner a `Docs-Reviewed:` trailer now needs a reason after the spoke path (`Docs-Reviewed: <spoke path> <reason>`; whitespace, `:` or `,` separates them). A bare trailer no longer clears a spoke, and `stale` says so. In a repo with `"staleness": "strict"`, a push (and, with `"ci": "github"`, a pull request) whose only clearance is a bare trailer now fails. The fix without rewriting history: `git commit --allow-empty --trailer "Docs-Reviewed: <spoke path> <reason>"`.
-2. Ask whether anyone besides the owner commits in this repo. If so, tell the owner to set `"staleness": "strict"` in `.agents/kit/config.json` (a new install takes `--staleness strict`).
+1. Full profile only (the lite profile has no staleness check): tell the owner a `Docs-Reviewed:` trailer now needs a reason after the spoke path (`Docs-Reviewed: <spoke path> <reason>`; whitespace, `:` or `,` separates them). A bare trailer no longer clears a spoke, and `stale` says so. In a repo with `"staleness": "strict"`, a push (and, with `"ci": "github"`, a pull request) whose only clearance is a bare trailer now fails. One trailer per spoke; a reason of only punctuation, or a list of spoke paths, clears nothing. The fix without rewriting history: `git commit --allow-empty -m "docs: review <spoke path>" --trailer "Docs-Reviewed: <spoke path> <reason>"`.
+2. Full profile only: ask whether anyone besides the owner commits in this repo. If so, tell the owner to set `"staleness": "strict"` in `.agents/kit/config.json` (a new full-profile install takes `--staleness strict`; strict needs the full profile).
 
 ## 2.4.2
 

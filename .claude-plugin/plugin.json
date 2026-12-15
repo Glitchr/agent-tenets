@@ -1,6 +1,6 @@
 {
   "name": "agent-tenets",
-  "description": "agent-docs: turns a repo's docs into a short AGENTS.md hub plus docs written from the code, and installs checks, git hooks and agent guards that keep them current.",
+  "description": "agent-docs: turns a repo's docs into a short AGENTS.md hub plus docs written from the code, and installs checks, git hooks and agent guards that check their structure on every commit and report spokes whose code changed without them.",
   "author": {
     "name": "Glitchr",
     "url": "https://github.com/Glitchr"
