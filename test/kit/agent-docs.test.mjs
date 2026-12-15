@@ -339,10 +339,19 @@ test('stale: staleness "strict" in config exits 1 without the flag', () => {
   assert.equal(cli(root, 'stale').code, 1);
 });
 
-test('stale: a Docs-Reviewed trailer clears the spoke', () => {
+test('stale: a bare Docs-Reviewed trailer does not clear the spoke', () => {
   const root = staleRepo();
   put(root, 'supabase/x.sql', 'select 2;\n');
   git(root, ['commit', '-qam', 'sql\n\nDocs-Reviewed: docs/architecture/db.md']);
+  const r = cli(root, 'stale', '--strict');
+  assert.equal(r.code, 1, r.all);
+  assert.match(r.out, /db\.md.*needs a reason/);
+});
+
+test('stale: a Docs-Reviewed trailer with a reason clears the spoke', () => {
+  const root = staleRepo();
+  put(root, 'supabase/x.sql', 'select 2;\n');
+  git(root, ['commit', '-qam', 'sql\n\nDocs-Reviewed: docs/architecture/db.md no schema change']);
   const r = cli(root, 'stale', '--strict');
   assert.equal(r.code, 0, r.all);
   assert.doesNotMatch(r.out, /db\.md/);
