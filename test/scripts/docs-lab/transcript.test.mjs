@@ -71,18 +71,18 @@ test('toolCallStats counts tool uses, shell calls and outside paths', () => {
 
 test('toolCallStats: no tool use gives zeros', () => {
   assert.deepEqual(toolCallStats('claude', [init(), { type: 'result' }], tmpdir()), { toolCalls: 0, shellCalls: 0, outsidePaths: [] });
-  assert.deepEqual(toolCallStats('agy', [], tmpdir()), { toolCalls: 0, shellCalls: 0, outsidePaths: [] });
+  assert.deepEqual(toolCallStats('agy', [], tmpdir()), { toolCalls: 0, shellCalls: 0, outsidePaths: [], unknownTools: [] });
 });
 
 const agyEvents = (name, repo) => readEvents(readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'agy', name), 'utf8').replaceAll('{{REPO}}', repo.replaceAll('\\', '/')));
 
 test('toolCallStats agy: an in-cwd read is one tool call, no shell, no outside path (ACTIVE and DONE count once)', () => {
   const repo = tmpdir();
-  assert.deepEqual(toolCallStats('agy', agyEvents('read-inside.jsonl', repo), repo), { toolCalls: 1, shellCalls: 0, outsidePaths: [] });
+  assert.deepEqual(toolCallStats('agy', agyEvents('read-inside.jsonl', repo), repo), { toolCalls: 1, shellCalls: 0, outsidePaths: [], unknownTools: [] });
 });
 
 test('toolCallStats agy: a shell command is a shell call even when it was denied', () => {
-  assert.deepEqual(toolCallStats('agy', agyEvents('shell.jsonl', tmpdir()), tmpdir()), { toolCalls: 1, shellCalls: 1, outsidePaths: [] });
+  assert.deepEqual(toolCallStats('agy', agyEvents('shell.jsonl', tmpdir()), tmpdir()), { toolCalls: 1, shellCalls: 1, outsidePaths: [], unknownTools: [] });
 });
 
 test('toolCallStats agy: an outside read lists its path', () => {
@@ -94,4 +94,23 @@ test('toolCallStats agy: an outside read lists its path', () => {
 test('cliVersion returns trimmed stdout, or unknown on failure', () => {
   assert.match(cliVersion(process.execPath), /^v\d+\./);
   assert.equal(cliVersion('definitely-not-a-binary-xyz'), 'unknown');
+});
+
+const step = (i, extra) => ({ event: 'step_update', step_update: { conversation_id: 'c', step_index: i, state: 'ACTIVE', ...extra } });
+
+test('toolCallStats agy: a tool step counts whatever its step_type, once per step_index', () => {
+  const evs = [step(1, { step_type: 'other', tool_name: 'read_file', tool_info: { parameters: {} } }), step(1, { step_type: 'other', state: 'DONE', tool_name: 'read_file' })];
+  assert.equal(toolCallStats('agy', evs, tmpdir()).toolCalls, 1);
+});
+
+test('toolCallStats agy: an absolute path under any parameter key, nested too, lands in outsidePaths', () => {
+  const evs = [step(1, { step_type: 'tool', tool_name: 'read_file', tool_info: { parameters: { Whatever: '/lab-fixture-outside/a.txt', Nested: { files: ['/lab-fixture-outside/b.txt', 'relative.txt'] } } } })];
+  assert.deepEqual(toolCallStats('agy', evs, tmpdir()).outsidePaths, ['/lab-fixture-outside/a.txt', '/lab-fixture-outside/b.txt']);
+});
+
+test('toolCallStats agy: shell-looking tool names count as shell; unknown names are listed', () => {
+  const evs = [step(1, { step_type: 'tool', tool_name: 'execute_shell', tool_info: { parameters: {} } }), step(2, { step_type: 'tool', tool_name: 'read_file' }), step(3, { step_type: 'tool', tool_name: 'brand_new_tool' })];
+  const s = toolCallStats('agy', evs, tmpdir());
+  assert.equal(s.shellCalls, 1);
+  assert.deepEqual(s.unknownTools, ['execute_shell', 'brand_new_tool']);
 });

@@ -82,30 +82,39 @@ export function toolCallStats(tool, events, repo) {
 }
 
 // agy tool steps: `{event:'step_update', step_update:{step_index, step_type:'tool', tool_name, tool_info:{parameters}}}`,
-// emitted once per state change (ACTIVE, then DONE or ERROR), so a call is counted once per step_index.
-// `Path` is the parameter observed on read_file; the others are unprobed guesses for the write/search tools.
-const AGY_SHELL = new Set(['run_command']);
-const AGY_PATH_PARAMS = ['Path', 'TargetFile', 'AbsolutePath', 'SearchPath'];
+// emitted once per state change (ACTIVE, then DONE or ERROR), so a call is counted once per conversation_id:step_index.
+// Only read_file (parameters.Path) and run_command (parameters.CommandLine) were probed, so the stats fail loudly
+// instead of guessing: any step carrying tool_name/tool_info counts whatever its step_type, a shell is any tool
+// whose name looks like one, every absolute-path string anywhere in the parameters is checked, and tool names
+// outside the observed set come back in `unknownTools`.
+const AGY_KNOWN_TOOLS = new Set(['read_file', 'run_command']);
+const AGY_SHELL_NAME = /command|shell|terminal|exec/i;
+
+/** Every string value in a parameters object (arrays and nested objects included). */
+function* stringValues(v) {
+  if (typeof v === 'string') yield v;
+  else if (Array.isArray(v)) for (const x of v) yield* stringValues(x);
+  else if (v && typeof v === 'object') for (const x of Object.values(v)) yield* stringValues(x);
+}
 
 function agyToolCallStats(events, repo) {
   const repoReal = realish(repo);
-  const seen = new Set(); let toolCalls = 0; let shellCalls = 0; const outsidePaths = [];
+  const seen = new Set(); let toolCalls = 0; let shellCalls = 0; const outsidePaths = []; const unknownTools = [];
   for (const e of events) {
     const s = e?.event === 'step_update' ? e.step_update : null;
-    if (s?.step_type !== 'tool') continue;
+    if (!s || (s.tool_name === undefined && s.tool_info === undefined)) continue;
     const key = `${s.conversation_id}:${s.step_index}`;
     if (seen.has(key)) continue;
     seen.add(key);
     toolCalls++;
-    const name = s.tool_name ?? s.tool_info?.name;
-    if (AGY_SHELL.has(name)) shellCalls++;
-    const params = s.tool_info?.parameters ?? {};
-    for (const p of AGY_PATH_PARAMS) {
-      const v = params[p];
-      if (typeof v === 'string' && v && isOutside(repoReal, v) && !outsidePaths.includes(v)) outsidePaths.push(v);
+    const name = String(s.tool_name ?? s.tool_info?.name ?? '');
+    if (AGY_SHELL_NAME.test(name)) shellCalls++;
+    if (!AGY_KNOWN_TOOLS.has(name) && !unknownTools.includes(name)) unknownTools.push(name);
+    for (const v of stringValues(s.tool_info?.parameters)) {
+      if (v && isAbsolute(v) && isOutside(repoReal, v) && !outsidePaths.includes(v)) outsidePaths.push(v);
     }
   }
-  return { toolCalls, shellCalls, outsidePaths };
+  return { toolCalls, shellCalls, outsidePaths, unknownTools };
 }
 
 function claudeToolCallStats(events, repo) {

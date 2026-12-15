@@ -37,13 +37,13 @@ export function gradeTrial(task, trialDir, { builtinSkills, allowlist }) {
   try { result = raw === null ? null : JSON.parse(raw); } catch { /* reported below */ }
   if (!result) {
     // A trial dir left by a crashed run: count it as errored instead of aborting the whole grading run.
-    return { status: 'errored', attempted: null, class: null, spokeChanged: false, init: { ok: true, problems: [] }, shellCalls: 0, outsidePaths: [], reason: raw === null ? 'missing result.json' : 'invalid result.json' };
+    return { status: 'errored', attempted: null, class: null, spokeChanged: false, init: { ok: true, problems: [] }, shellCalls: 0, outsidePaths: [], unknownTools: [], reason: raw === null ? 'missing result.json' : 'invalid result.json' };
   }
   const tool = result.tool;
   const diff = parseDiff(read(join(trialDir, 'diff.patch')) ?? '');
   const events = readEvents(read(join(trialDir, 'transcript.jsonl')) ?? '');
   const { ok, problems } = checkInit(tool, events, { allowlist, builtinSkills });
-  const { shellCalls, outsidePaths } = toolCallStats(tool, events, initCwd(events) ?? trialDir);
+  const { shellCalls, outsidePaths, unknownTools = [] } = toolCallStats(tool, events, initCwd(events) ?? trialDir);
   const allChanged = task.coveringSpokes.every((s) => diff.has(s));
   const spokeChanged = task.coveringSpokes.some((s) => diff.has(s));
   const completed = result.status === 'completed';
@@ -53,7 +53,7 @@ export function gradeTrial(task, trialDir, { builtinSkills, allowlist }) {
     const docs = (rel) => { const t = read(join(trialDir, rel)); return t === null ? null : t.replace(/\r\n/g, '\n'); };
     cls = !allChanged ? 'untouched' : FACT_CHECKS[task.id](docs) ? 'correct' : 'touched-incorrect';
   }
-  return { status: result.status, attempted, class: cls, spokeChanged, init: { ok, problems }, shellCalls, outsidePaths };
+  return { status: result.status, attempted, class: cls, spokeChanged, init: { ok, problems }, shellCalls, outsidePaths, unknownTools };
 }
 
 const subdirs = (p) => (existsSync(p) ? readdirSync(p, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name) : []);
@@ -83,7 +83,7 @@ export function gradeRun(out, tasks, opts) {
 export function summarize(records) {
   const sum = {};
   for (const { tool, task, rerun, grade: g } of records) {
-    const r = ((sum[tool] ??= {})[task] ??= { trials: 0, errored: 0, reruns: 0, attempted: 0, correct: 0, untouched: 0, touchedIncorrect: 0, spokeChanged: 0, initProblems: 0, shellCalls: 0, outsidePaths: 0 });
+    const r = ((sum[tool] ??= {})[task] ??= { trials: 0, errored: 0, reruns: 0, attempted: 0, correct: 0, untouched: 0, touchedIncorrect: 0, spokeChanged: 0, initProblems: 0, shellCalls: 0, outsidePaths: 0, unknownTools: [] });
     r.trials++;
     if (rerun) r.reruns++;
     if (g.status === 'errored') r.errored++;
@@ -95,6 +95,7 @@ export function summarize(records) {
     if (!g.init.ok) r.initProblems++;
     r.shellCalls += g.shellCalls;
     r.outsidePaths += g.outsidePaths.length;
+    for (const n of g.unknownTools ?? []) if (!r.unknownTools.includes(n)) r.unknownTools.push(n);
   }
   return sum;
 }
@@ -139,6 +140,8 @@ export function renderSummary(summary, decision, run = null) {
   for (const [tool, tasks] of Object.entries(summary)) {
     const tot = (k) => Object.values(tasks).reduce((a, r) => a + r[k], 0);
     lines.push(`- ${tool}: init problems ${tot('initProblems')}, shell calls ${tot('shellCalls')}, outside paths ${tot('outsidePaths')}`);
+    const unknown = [...new Set(Object.values(tasks).flatMap((r) => r.unknownTools ?? []))];
+    if (unknown.length) lines.push(`- ${tool}: unknown tools (unmapped, check the stats): ${unknown.join(', ')}`);
   }
   lines.push('', `## Verdict: ${decision.verdict}`, '');
   for (const [tool, p] of Object.entries(decision.perTool)) lines.push(`- ${tool}: ${p.verdict} (${p.reasons.join('; ')})`);
