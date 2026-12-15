@@ -3,6 +3,10 @@
 One `## <version>` section per release. Each section is a numbered list of manual steps the skill
 performs and reports after installing that version, or `none`.
 
+## 2.5.0
+
+none
+
 ## 2.4.2
 
 1. Tell the owner `commit-msg --range` needs git 2.31 or later (as 2.4.1 already did) and now refuses an older git with a message naming that version.
