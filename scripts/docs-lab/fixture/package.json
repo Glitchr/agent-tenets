@@ -1,0 +1,12 @@
+{
+  "name": "shopfront",
+  "version": "1.4.0",
+  "private": true,
+  "type": "module",
+  "description": "Small order-management backend for a web shop",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test"
+  },
+  "engines": { "node": ">=22" }
+}

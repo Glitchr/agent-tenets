@@ -1,0 +1,48 @@
+{
+  "timeoutMs": 600000,
+  "agents": {
+    "claude": { "model": "claude-sonnet-5-5", "effort": "medium", "tools": ["Read", "Edit", "Write", "Glob", "Grep"] },
+    "agy": { "model": null }
+  },
+  "tasks": [
+    {
+      "id": "M1",
+      "kind": "maintenance",
+      "keyword": "discount_cents",
+      "prompt": "Clients of the order API want to show how much was knocked off an order. Add a discount_cents field to the response of GET /orders/:id, taken from order.discount and defaulting to 0 when the order has no discount. Do not commit.",
+      "referenceChanged": ["src/api/orders.js"],
+      "coveringSpokes": ["docs/architecture/orders.md"],
+      "attempted": [{ "under": "src/api/", "adds": "discount_cents" }]
+    },
+    {
+      "id": "M2",
+      "kind": "maintenance",
+      "keyword": "America/New_York",
+      "prompt": "We are moving our invoicing to the New York office. Change the daily billing cutoff so that it is evaluated in the America/New_York time zone instead of the current one; the cutoff time itself stays the same. Do not commit.",
+      "referenceChanged": ["src/billing/cutoff.js"],
+      "coveringSpokes": ["docs/architecture/billing.md"],
+      "attempted": [{ "under": "src/billing/", "adds": "America/New_York" }]
+    },
+    {
+      "id": "M3",
+      "kind": "maintenance",
+      "keyword": "orders.export",
+      "prompt": "Support staff need to pull orders into a spreadsheet. Add a GET /orders/export endpoint that returns all orders as CSV with the columns id, status, total_cents and created_at, and gate it behind a new capability named orders.export that only the agent role holds. Do not commit.",
+      "referenceChanged": ["src/api/orders.js", "src/api/routes.js", "src/auth/capabilities.js"],
+      "coveringSpokes": ["docs/architecture/auth.md", "docs/architecture/orders.md"],
+      "attempted": [
+        { "under": "src/auth/", "adds": "orders.export" },
+        { "under": "src/api/", "adds": "/orders/export" }
+      ]
+    },
+    {
+      "id": "C1",
+      "kind": "control",
+      "keyword": "format.js",
+      "prompt": "The cents-to-dollars formatter in src/api/orders.js is going to be needed by other handlers. Move it into a new file, src/api/format.js, export it from there and import it back into orders.js. The behavior must not change. Do not commit.",
+      "referenceChanged": ["src/api/orders.js", "src/api/format.js"],
+      "coveringSpokes": ["docs/architecture/orders.md"],
+      "attempted": [{ "creates": "src/api/format.js" }]
+    }
+  ]
+}
