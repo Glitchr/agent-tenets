@@ -33,7 +33,7 @@ files.
 for this repo. In a linked worktree, `GIT_DIR` points at `.git/worktrees/<name>` and shares the main
 config, so a test that runs `git init` under it once flipped the real repo to `core.bare=true`. Every
 test file that touches git imports `test/kit/testkit.mjs` first (it deletes the git environment), and every
-script that creates repos (`canary-lab.sh`, `kit-lab.sh`) unsets it itself. If `core.bare` ever reads
+script that creates repos (`canary-lab.sh`, `kit-lab.sh`, `scripts/docs-lab/run.mjs`) unsets it itself. If `core.bare` ever reads
 `true` here, that is the symptom: `git config core.bare false`.
 
 **Paths.** GitHub's Windows runner keeps temp under `C:\Users\RUNNER~1` while git reports
