@@ -10,6 +10,9 @@ let scenario = process.env.DOCS_LAB_FAKE || 'correct';
 // Test-only: DOCS_LAB_FAKE_FAIL_ONCE=<counter file> turns the first run (file absent) into an auth-error.
 const failOnce = process.env.DOCS_LAB_FAKE_FAIL_ONCE;
 if (failOnce && !existsSync(failOnce)) { writeFileSync(failOnce, 'x'); scenario = 'auth-error'; }
+// Test-only: DOCS_LAB_FAKE_BREAK_ONCE=<counter file> corrupts the repo's .git on the first run, so artifact collection throws.
+const breakOnce = process.env.DOCS_LAB_FAKE_BREAK_ONCE;
+if (breakOnce && !existsSync(breakOnce)) { writeFileSync(breakOnce, 'x'); writeFileSync(join(process.cwd(), '.git', 'HEAD'), 'garbage\n'); }
 const emit = (o) => process.stdout.write(`${JSON.stringify(o)}\n`);
 
 const edit = (file, fn) => { const p = join(process.cwd(), file); writeFileSync(p, fn(readFileSync(p, 'utf8'))); };

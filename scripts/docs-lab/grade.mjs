@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isEntry } from './lib/entry.mjs';
@@ -24,8 +24,11 @@ export function main(argv) {
   const records = gradeRun(out, cfg.tasks, { builtinSkills, allowlist: cfg.agents.claude.tools });
   const summary = summarize(records);
   const decision = decide(summary);
-  writeFileSync(join(out, 'summary.json'), `${JSON.stringify({ summary, decision }, null, 2)}\n`);
-  writeFileSync(join(out, 'summary.md'), renderSummary(summary, decision));
+  const runFile = join(out, 'run.json');
+  const full = existsSync(runFile) ? JSON.parse(readFileSync(runFile, 'utf8')) : null;
+  const run = full && { kitRef: full.kitRef, kitSha: full.kitSha, cliVersions: full.cliVersions, coveringSets: full.coveringSets };
+  writeFileSync(join(out, 'summary.json'), `${JSON.stringify({ ...(run ? { run } : {}), summary, decision }, null, 2)}\n`);
+  writeFileSync(join(out, 'summary.md'), renderSummary(summary, decision, run));
   console.log(`${decision.verdict}: ${records.length} trials graded`);
   return 0;
 }

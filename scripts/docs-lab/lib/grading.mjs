@@ -123,8 +123,14 @@ export function decide(summary) {
   return { verdict, perTool };
 }
 
-export function renderSummary(summary, decision) {
-  const lines = ['# Docs lab baseline', '', '| tool | task | trials | errored | reruns | attempted | correct | untouched | touched-incorrect | spoke changed |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |'];
+export function renderSummary(summary, decision, run = null) {
+  const lines = ['# Docs lab baseline', ''];
+  if (run) {
+    lines.push('## Run', '', `- kit: ${run.kitRef} (${run.kitSha})`, `- CLI versions: ${Object.entries(run.cliVersions ?? {}).map(([k, v]) => `${k} ${v}`).join(', ')}`, '- covering spokes:');
+    for (const [id, spokes] of Object.entries(run.coveringSets ?? {})) lines.push(`  - ${id}: ${spokes.join(', ')}`);
+    lines.push('');
+  }
+  lines.push('| tool | task | trials | errored | reruns | attempted | correct | untouched | touched-incorrect | spoke changed |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
   for (const [tool, tasks] of Object.entries(summary)) {
     for (const [id, r] of Object.entries(tasks)) {
       lines.push(`| ${tool} | ${id} | ${r.trials} | ${r.errored} | ${r.reruns} | ${r.attempted} | ${r.correct} | ${r.untouched} | ${r.touchedIncorrect} | ${r.spokeChanged} |`);
