@@ -1,0 +1,18 @@
+diff --git a/src/auth/capabilities.js b/src/auth/capabilities.js
+--- a/src/auth/capabilities.js
++++ b/src/auth/capabilities.js
+@@ -1,1 +1,2 @@
+ context
++'orders.export'
+diff --git a/src/api/routes.js b/src/api/routes.js
+--- a/src/api/routes.js
++++ b/src/api/routes.js
+@@ -1,1 +1,2 @@
+ context
++get('/orders/export')
+diff --git a/docs/architecture/orders.md b/docs/architecture/orders.md
+--- a/docs/architecture/orders.md
++++ b/docs/architecture/orders.md
+@@ -1,1 +1,2 @@
+ context
++GET /orders/export
